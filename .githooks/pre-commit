@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# Pre-commit hook: block commits that contain secrets, IDs or public IPs.
+# Enable once per clone:  git config core.hooksPath .githooks
+set -euo pipefail
+repo_root="$(git rev-parse --show-toplevel)"
+exec "$repo_root/scripts/check-public-safe.sh"

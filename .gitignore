@@ -1,0 +1,79 @@
+# =============================================================================
+# splunk-enterprise-on-azure: things that must never be committed
+# The repo will become public. When in doubt, ignore it and ask.
+# =============================================================================
+
+# --- Secrets folder: everything ignored except its README ---------------------
+secrets/*
+!secrets/README.md
+
+# --- Personal / machine-local Claude Code files -------------------------------
+CLAUDE.local.md
+.claude/settings.local.json
+
+# --- Local-only term list for scripts/check-public-safe.sh (e.g. employer name)
+.public-safe-terms.local
+
+# --- Splunk secrets and license material --------------------------------------
+*.lic
+*.License
+user-seed.conf
+splunk.secret
+# Splunk's local password file, if ever copied off a server
+**/etc/passwd
+
+# --- Keys and certificates ----------------------------------------------------
+*.pem
+*.key
+*.p12
+*.pfx
+*.crt.bak
+id_rsa*
+id_ed25519*
+id_ecdsa*
+id_dsa*
+
+# --- Environment files ---------------------------------------------------------
+.env
+.env.*
+*.env
+
+# --- Terraform (phase 6) -------------------------------------------------------
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+*.tfvars
+*.tfvars.json
+!*.tfvars.example
+crash.log
+crash.*.log
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+# NOTE: .terraform.lock.hcl is intentionally NOT ignored (it should be committed)
+
+# --- Downloaded installers and packaged apps -----------------------------------
+*.rpm
+*.deb
+*.msi
+*.tgz
+*.tar.gz
+*.zip
+*.spl
+
+# --- Logs -----------------------------------------------------------------------
+*.log
+
+# --- Editors / OS junk ----------------------------------------------------------
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+desktop.ini
+*:Zone.Identifier

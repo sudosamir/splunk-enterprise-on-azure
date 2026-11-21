@@ -1,0 +1,164 @@
+# Roadmap
+
+Phases are ordered by **dependency, not by calendar** ([ADR-009](decisions.md#adr-009-phased-build-simplest-first),
+[ADR-021](decisions.md#adr-021-learning-approach)). A phase is done when its "done when" criteria hold, not when time runs out.
+Blueprint section numbers refer to [`exam/splk-1003-blueprint-map.md`](exam/splk-1003-blueprint-map.md).
+
+| Phase | Name | Status |
+|---|---|---|
+| 0 | Repo & memory system | In progress |
+| 1 | Azure foundations | Not started |
+| 2 | Standalone Splunk | Not started |
+| 3 | Distributed, non-clustered | Not started |
+| 4 | Indexer cluster | Not started |
+| 5 | Search head cluster | Not started |
+| 6 | Hardening & operations, then IaC | Not started |
+
+---
+
+## Phase 0: Repo & memory system
+**Goal:** a repo and Claude Code setup that let any session resume exactly where the last one stopped.
+**Prerequisites:** none.
+- [x] Planning complete; decisions recorded as ADRs
+- [x] Regional vCPU quota raised to 33; old resources deleted
+- [x] Tools ready in WSL; SSH key `~/.ssh/splunk-lab`; Developer license on hand
+- [x] Private GitHub repo created and cloned
+- [ ] Scaffold: docs, notes, infra, splunk, scripts, Claude Code rules/skills/agent/settings
+- [ ] Public-safe check script + pre-commit hook enabled (`git config core.hooksPath .githooks`)
+- [ ] First commit and push
+
+**Blueprint:** none.
+**Done when:** the scaffold is pushed, and in a fresh session `/session-start` produces a correct recap.
+
+---
+
+## Phase 1: Azure foundations
+**Goal:** a cheap, segmented, reachable network with nothing exposed publicly, built in the portal and fully documented.
+**Prerequisites:** Phase 0.
+- [ ] Check Cost Management access on this subscription; create a **budget with alert**
+- [ ] Decide the **auto-shutdown** approach (per-VM auto-shutdown schedule and/or `scripts/lab-stop.sh`)
+- [ ] Confirm naming, tagging, IP plan and admin user (ADR-022 → Accepted)
+- [ ] Verify current **default outbound access** guidance on Microsoft Learn → outbound-internet ADR
+- [ ] Decide **DNS approach** (Azure Private DNS auto-registration vs `/etc/hosts`; no `.local`) → ADR
+- [ ] Resource group `rg-splunklab-gwc`
+- [ ] VNet `vnet-splunklab-gwc` (10.10.0.0/16) + subnets per [`architecture/network.md`](architecture/network.md)
+- [ ] One NSG per subnet with **explicit** rules; fill the NSG rule matrix in `network.md`
+- [ ] Outbound internet implemented as decided
+- [ ] `gw-01`: official Rocky Linux 9 image (record URN, Gen2), size decided (B1s vs B1ls), static IP 10.10.5.10
+- [ ] Tailscale subnet router on `gw-01` advertising 10.10.0.0/16; route approved; laptop joined
+- [ ] Decide SNAT behavior of the subnet router (impact on syslog source IPs in Phase 3)
+- [ ] SSH to `gw-01` over the tailnet, key auth only
+- [ ] `scripts/` lab start/stop/status by tag, always `--subscription "Samir"`
+- [ ] Every setting logged in [`infra/azure/portal-build-log.md`](../infra/azure/portal-build-log.md); notes for VNet/NSG/Tailscale
+
+**Blueprint:** none (Azure foundations).
+**Done when:**
+- From the laptop, SSH to `gw-01` works over the tailnet.
+- `gw-01` can run `dnf update`.
+- Every resource is tagged and a budget alert exists.
+- `lab-stop` leaves 0 running VMs.
+
+---
+
+## Phase 2: Standalone Splunk
+**Goal:** learn single-instance Splunk deeply: install, configuration layering, indexes, licensing, users, inputs, parsing.
+**Prerequisites:** Phase 1. Decide **throwaway standalone VM (`splk-sa-01`, recommended) vs reuse**.
+- [ ] VM + Standard SSD data disk for indexes; mount, fstab, ownership
+- [ ] OS prep: dedicated `splunk` user, THP disabled, ulimits, chrony, host firewall (firewalld) rules
+- [ ] Install Splunk Enterprise 10.6 under `/opt/splunk`; boot-start via systemd (`-systemd-managed 1 -user splunk`)
+- [ ] Splunk Web / CLI basics; `$SPLUNK_HOME` layout; `splunkd.log`, `_internal`
+- [ ] Config file layering & precedence; apps vs `etc/system/local`; `btool --debug`
+- [ ] Indexes: create in an app, bucket lifecycle, retention, size limits, `minFreeSpace`
+- [ ] License: Developer license on this instance first; license usage, warnings and violations
+- [ ] Users, roles, capabilities; native authentication (LDAP vs the GOAD AD: here or in Phase 3)
+- [ ] Inputs: monitor, network (TCP/UDP), scripted, HEC, agentless/Windows inputs
+- [ ] Data preview, sourcetypes, line breaking, timestamps; props/transforms (masking, routing, nullQueue)
+- [ ] Fine-tuning inputs (allow/deny lists, `crcSalt`, `ignoreOlderThan`, `_TCP_ROUTING`, etc.)
+- [ ] Universal Forwarder on Linux and Windows (GOAD) → standalone (note: UF service user, verify for 10.6)
+- [ ] Notes for each topic
+
+**Blueprint:** 1, 2, 3, 4, 5, 6, 7, 9, 10, 12, 13, 14, 15, 16, 17 (single-instance view).
+**Done when:**
+- Data from at least one Linux UF and one Windows UF is searchable in custom indexes with correct timestamps and sourcetypes.
+- You can explain any setting's effective value with `btool --debug`.
+- Each topic has a reviewed note.
+
+---
+
+## Phase 3: Distributed, non-clustered
+**Goal:** split roles across instances: distributed search, centralized licensing, monitoring, forwarder management, heavy forwarding.
+**Prerequisites:** Phase 2. Quota budget ~9 vCPUs ([`architecture/sizing.md`](architecture/sizing.md)).
+- [ ] VMs: `splk-idx-01`, `splk-sh-01`, `splk-mgmt-02`, `splk-hf-01`
+- [ ] License Manager on `mgmt-02` (Developer license moved there); all others are license peers
+- [ ] Distributed search: `sh-01` → `idx-01` search peer
+- [ ] Monitoring Console on `mgmt-02` in distributed mode
+- [ ] Deployment Server on `mgmt-02`: server classes, deployment apps (`lab_all_deploymentclient`, `lab_all_forwarder_outputs`, …)
+- [ ] HF `hf-01`: decide syslog approach (SC4S vs rsyslog/syslog-ng → files) and HEC location → ADRs
+- [ ] Forwarding and load balancing to indexers; parsing on the HF vs on indexers
+- [ ] Remote sources over Tailscale: GOAD DC01/DC02/SRV02, VPS (and optionally a cloud endpoint)
+- [ ] LDAP authentication against the GOAD AD (if not done in Phase 2)
+- [ ] Retire the standalone instance (if throwaway)
+- [ ] Notes: distributed search, licensing, DS, MC, HF/syslog
+
+**Blueprint:** 2, 6, 8, 9, 10, 11, 13, 14, 15, 16, 17 (distributed view).
+**Done when:**
+- All UFs and the HF are managed by the DS.
+- The MC shows every instance healthy.
+- `sh-01` searches `idx-01`.
+- All instances report license usage to the LM.
+
+---
+
+## Phase 4: Indexer cluster
+**Goal:** data availability through replication; operate a cluster (not in the SPLK-1003 blueprint; SPLK-2002 territory).
+**Prerequisites:** Phase 3. Quota budget ~15 vCPUs.
+- [ ] `splk-mgmt-01` as Cluster Manager; `splk-idx-02`, `splk-idx-03` (identical hardware)
+- [ ] Decide RF/SF (default RF=3/SF=2) → ADR
+- [ ] Peers join; existing `idx-01` becomes a peer (decide how to treat its pre-cluster buckets)
+- [ ] `manager-apps` bundle (indexes, props/transforms) pushed from the CM; validate/check-restart flow
+- [ ] Indexer discovery for forwarders
+- [ ] `sh-01` as a cluster search head
+- [ ] Drills: peer failure and bucket fixup, maintenance mode, rolling restart
+- [ ] Notes: indexer clustering, bundle push, failure drills
+
+**Blueprint:** 4 (indexes in a cluster context); otherwise SPLK-2002.
+**Done when:**
+- The cluster meets RF/SF and forwarders use indexer discovery.
+- A peer-failure drill is documented end to end.
+
+---
+
+## Phase 5: Search head cluster
+**Goal:** search tier availability; deployer workflow; KV store replication.
+**Prerequisites:** Phase 4. Quota budget ~19 vCPUs.
+- [ ] `splk-sh-02`, `splk-sh-03`; Deployer on `mgmt-01`
+- [ ] Choose and document the SHC replication port → ADR
+- [ ] Initialize members, bootstrap captain, connect SHC to the indexer cluster
+- [ ] Deployer push from `shcluster/apps`
+- [ ] KV store in an SHC (verify 10.6 PostgreSQL-backed KV store behavior and ports)
+- [ ] Drills: member failure, captain election/transfer
+- [ ] Notes: SHC, deployer, KV store
+
+**Blueprint:** none directly (SPLK-2002); reinforces 8 (distributed search).
+**Done when:**
+- The 3-member SHC is healthy and a deployer push works.
+- A captain failover drill is documented.
+
+---
+
+## Phase 6: Hardening & operations, then IaC
+**Goal:** run it like production, then make it reproducible.
+**Prerequisites:** Phase 5.
+- [ ] TLS between components (S2S, splunkd/REST, Splunk Web)
+- [ ] Upgrade procedure (rolling, cluster-aware)
+- [ ] Backups (`etc/`, KV store) and restore test
+- [ ] Troubleshooting playbooks (`splunkd.log`, `_internal`, MC) as runbooks
+- [ ] Optional: Claude Code sandboxing for Bash (needs `bubblewrap` + `socat` in WSL2)
+- [ ] Terraform rebuild of the whole lab (`infra/terraform/`)
+- [ ] Choose an open-source LICENSE for the repo; final public-safe sweep (`scripts/check-public-safe.sh --all`)
+- [ ] Final portfolio README; make the repo public (`gh repo edit`, explicit OK)
+
+**Blueprint:** review of all sections.
+**Done when:**
+- The lab can be rebuilt from Terraform plus the repo's Splunk apps.
+- The repo is public and passes the public-safe sweep.

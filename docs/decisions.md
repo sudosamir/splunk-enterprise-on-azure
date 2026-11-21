@@ -1,0 +1,795 @@
+# Decisions (ADR log)
+
+Architecture Decision Records for the lab. New entries use [`docs/templates/adr.md`](templates/adr.md) (or `/log-decision`).
+IDs are sequential and never renumbered. Changing a decision means writing a new ADR and marking the old one *Superseded*.
+Source URLs were opened and checked on 2026-11-21 unless marked otherwise.
+
+| ID | Title | Date | Status | Phase |
+|---|---|---|---|---|
+| [ADR-001](#adr-001-platform-azure-vms-on-demand-hybrid-log-sources) | Platform: Azure VMs on demand, hybrid log sources | 2026-11-20 | Accepted | 0 |
+| [ADR-002](#adr-002-region-germany-west-central-single-region-and-vnet) | Region: Germany West Central, single region and VNet | 2026-11-20 | Accepted | 0 |
+| [ADR-003](#adr-003-subscription-academy-sponsored-subscription) | Subscription: academy-sponsored subscription | 2026-11-20 | Accepted | 0 |
+| [ADR-004](#adr-004-vcpu-quota-33-regional-10-per-vm-family) | vCPU quota: 33 regional, 10 per VM family | 2026-11-21 | Accepted | 0 |
+| [ADR-005](#adr-005-splunk-version-splunk-enterprise-106) | Splunk version: Splunk Enterprise 10.6 | 2026-11-20 | Accepted | 0 |
+| [ADR-006](#adr-006-os-rocky-linux-9-official-image) | OS: Rocky Linux 9 official image | 2026-11-20 | Accepted | 0 |
+| [ADR-007](#adr-007-license-splunk-developer-license-on-the-license-manager) | License: Splunk Developer license on the License Manager | 2026-11-20 | Accepted | 0 |
+| [ADR-008](#adr-008-scope-core-splunk-enterprise-only) | Scope: core Splunk Enterprise only | 2026-11-20 | Accepted | 0 |
+| [ADR-009](#adr-009-phased-build-simplest-first) | Phased build, simplest first | 2026-11-20 | Accepted | 0 |
+| [ADR-010](#adr-010-infrastructure-method-portal-first-then-terraform) | Infrastructure method: portal first, then Terraform | 2026-11-20 | Accepted | 0 |
+| [ADR-011](#adr-011-network-one-vnet-subnet-per-tier-nsg-per-subnet) | Network: one VNet, subnet per tier, NSG per subnet | 2026-11-20 | Accepted | 0 |
+| [ADR-012](#adr-012-remote-access-tailscale-subnet-router-no-public-ips-on-splunk-nodes) | Remote access: Tailscale subnet router, no public IPs on Splunk nodes | 2026-11-20 | Accepted | 0 |
+| [ADR-013](#adr-013-management-tier-two-vms-with-split-roles) | Management tier: two VMs with split roles | 2026-11-20 | Accepted | 0 |
+| [ADR-014](#adr-014-search-tier-one-search-head-then-a-3-member-shc) | Search tier: one search head, then a 3-member SHC | 2026-11-20 | Accepted | 0 |
+| [ADR-015](#adr-015-indexing-tier-three-identical-indexer-peers) | Indexing tier: three identical indexer peers | 2026-11-20 | Accepted | 0 |
+| [ADR-016](#adr-016-ingest-tier-one-heavy-forwarder) | Ingest tier: one heavy forwarder | 2026-11-20 | Accepted | 0 |
+| [ADR-017](#adr-017-endpoints-mostly-local-vmware-and-vps) | Endpoints: mostly local VMware and VPS | 2026-11-20 | Accepted | 0 |
+| [ADR-018](#adr-018-vm-sizing-per-role) | VM sizing per role | 2026-11-20 | Accepted (B-series risk, re-validate in Phase 1) | 0 |
+| [ADR-019](#adr-019-repository-private-now-public-later) | Repository: private now, public later | 2026-11-20 | Accepted | 0 |
+| [ADR-020](#adr-020-documentation-and-memory-system) | Documentation and memory system | 2026-11-21 | Accepted | 0 |
+| [ADR-021](#adr-021-learning-approach) | Learning approach | 2026-11-20 | Accepted | 0 |
+| [ADR-022](#adr-022-naming-tagging-address-plan-and-admin-user) | Naming, tagging, address plan and admin user | 2026-11-21 | **Proposed** | 1 |
+
+---
+
+## ADR-001: Platform: Azure VMs on demand, hybrid log sources
+
+- **Date:** 2026-11-20 · **Status:** Accepted · **Phase:** 0
+
+### Context
+A distributed Splunk lab needs ~10 VMs at full size. The laptop (32 GB RAM) already runs a GOAD-Light AD lab in
+VMware Workstation. An Azure subscription is available, and learning Azure is itself a goal.
+
+### Options considered
+| Option | Pros | Cons |
+|---|---|---|
+| A: All on the laptop (VMware) | No cloud cost | Not enough RAM for Splunk + GOAD; no Azure learning |
+| B: Azure VMs, run only while working; log sources stay local/VPS | Laptop stays free; learn Azure; pay only while running | Must manage start/stop and cost; hybrid networking needed |
+| C: Azure VMs running 24/7 | Simplest operations | Highest cost for no learning benefit |
+
+### Decision
+**B.** Splunk runs on Azure VMs that are started only while working and **deallocated** otherwise. Some log
+sources stay on local VMware (GOAD) and the VPS.
+
+### Consequences
+- Start/stop scripts by tag (Phase 1). Always **deallocate**: an OS shutdown leaves the VM "Stopped (allocated)", which is still billed.
+- Disks keep billing while they exist; quota counts deallocated VMs (ADR-004).
+- Hybrid connectivity is required (ADR-012).
+
+### Sources
+- Azure VM states and billing: <https://learn.microsoft.com/en-us/azure/virtual-machines/states-billing>
+
+### Related
+- ADR-004, ADR-012, ADR-017
+
+---
+
+## ADR-002: Region: Germany West Central, single region and VNet
+
+- **Date:** 2026-11-20 · **Status:** Accepted · **Phase:** 0
+
+### Context
+The region must be close to the user and allowed for the subscription. Germany North is not available to it.
+Clustering across regions (Splunk multisite) is out of scope for this lab.
+
+### Options considered
+| Option | Pros | Cons |
+|---|---|---|
+| A: Germany West Central, one VNet | Closest allowed region; simple network; low latency between all nodes | No regional redundancy (irrelevant for a lab) |
+| B: Multiple regions | Could teach multisite clustering | More cost, more complexity, needs VNet peering; overengineering now |
+
+### Decision
+**A.** Everything in **Germany West Central** (`germanywestcentral`), in a single VNet.
+
+### Consequences
+- Indexer and search head clusters are single-site.
+- Every az command uses `--location germanywestcentral` where a location is needed.
+
+### Sources
+- n/a (subscription availability checked in the portal by Samir).
+
+### Related
+- ADR-011
+
+---
+
+## ADR-003: Subscription: academy-sponsored subscription
+
+- **Date:** 2026-11-20 · **Status:** Accepted · **Phase:** 0
+
+### Context
+The academy provides an Azure subscription named **"Samir"** with the **Owner** role (with a condition that blocks
+assigning certain roles). It sits under an academy management group that assigns policies. The subscription
+administrator approved using it for this lab.
+
+### Options considered
+| Option | Pros | Cons |
+|---|---|---|
+| A: Academy subscription | No personal cost; approved | Policy limits (VM sizes, disks, VPN Gateway denied) |
+| B: Personal pay-as-you-go | No policy limits | Personal cost; no real benefit for learning |
+
+### Decision
+**A.** Use the "Samir" subscription within its policies.
+
+### Consequences
+- Design within the policies listed in [`azure-environment.md`](azure-environment.md): 2 vCPU / 8 GB max, Standard SSD only, no VPN Gateway.
+- Always target it explicitly: `--subscription "Samir"`; check the portal Subscription filter (ISS-001, ISS-007).
+- No subscription or tenant IDs in the repo.
+
+### Sources
+- Policy assignments as seen in Portal › Policy › Assignments (2026-11-20).
+
+### Related
+- ADR-004, ADR-012, ADR-018, ISS-001, ISS-002, ISS-007
+
+---
+
+## ADR-004: vCPU quota: 33 regional, 10 per VM family
+
+- **Date:** 2026-11-21 · **Status:** Accepted · **Phase:** 0
+
+### Context
+The full lab needs ~19 vCPUs (Phase 5). Total Regional vCPUs was 10. VM-family quotas are 10 each (Dsv6, Dsv7,
+BS, DSv3, …); DSv5 and DASv5 are 0.
+
+### Options considered
+| Option | Pros | Cons |
+|---|---|---|
+| A: Stay at 10 | No request | Can't go beyond Phase 3 |
+| B: Raise regional to 33 | Covers Phase 5 (~19) plus headroom for cloud endpoints | Needs approval |
+
+### Decision
+**B.** Regional vCPUs raised **10 → 33** (self-submitted after the admin's OK; approved 2026-11-21). Family quotas stay at 10 each.
+
+### Consequences
+- Each family fits at most 5 two-vCPU VMs. Spreading roles across families (Dsv6 indexers, Dsv7 search heads, BS
+  for mostly-idle roles) is what makes the full lab fit (ADR-018).
+- **Deallocated VMs still count** toward quota (ISS-004). Plan by VMs that *exist*; see [`architecture/sizing.md`](architecture/sizing.md).
+- Quota costs nothing; only resources do.
+
+### Sources
+- Azure vCPU quotas: <https://learn.microsoft.com/en-us/azure/virtual-machines/quotas>:
+  *"Quota is calculated based on the total number of cores in use both allocated and deallocated."*
+
+### Related
+- ADR-018, ISS-004, ISS-005
+
+---
+
+## ADR-005: Splunk version: Splunk Enterprise 10.6
+
+- **Date:** 2026-11-20 · **Status:** Accepted · **Phase:** 0
+
+### Context
+The current release is Splunk Enterprise 10.6 (released 2026-09-30). The Udemy course and much exam-prep material show 9.x.
+
+### Options considered
+| Option | Pros | Cons |
+|---|---|---|
+| A: 10.6 | Learn the current platform (what a work redeploy would use) | Course UI/behavior differs; less community material |
+| B: 9.4.x to match the course | Matches screenshots | Learning an older platform; would need upgrading later |
+
+### Decision
+**A.** Splunk Enterprise **10.6** on all full Splunk instances.
+
+### Consequences
+- **10.x docs live only on help.splunk.com.** Verify version-specific behavior there, not on docs.splunk.com (≤ 9.4.x).
+- 10.6 changes to keep in mind:
+  - **KV store is backed by PostgreSQL**. The KV store port setting (default 8191) still exists, and newer KV store
+    versions also use extra local ports (5432–5435, 6432, 8008, 2379, 2380). Verify which need firewall openings in Phases 2/5.
+  - **Four-segment version format** (e.g. 10.6.0.5).
+  - In 10.x the deployment server is called **agent management**, and its clients **agents**.
+- **Universal Forwarder version:** Splunk's 10.6 *What's new* says *"Splunk recommends that customers do not upgrade
+  their Universal Forwarders to version 10.6.0."* TODO (phase 2): choose the UF version (later 10.6.x or an earlier supported line) and record it.
+- The License Manager must run the same or a later version than its peers (ADR-007).
+
+### Sources
+- What's new in 10.6: <https://help.splunk.com/en/splunk-enterprise/release-notes-and-updates/release-notes/10.6/whats-new>
+- KV store administration: <https://help.splunk.com/en/splunk-enterprise/administer/admin-manual/10.6/administer-the-app-key-value-store>
+
+### Related
+- ADR-007, ADR-013
+
+---
+
+## ADR-006: OS: Rocky Linux 9 official image
+
+- **Date:** 2026-11-20 · **Status:** Accepted · **Phase:** 0
+
+### Context
+Splunk needs a supported 64-bit Linux. Samir holds RHCSA. RHEL images on Azure carry a license surcharge, and some third-party
+Rocky images on the Marketplace are paid.
+
+### Options considered
+| Option | Pros | Cons |
+|---|---|---|
+| A: Rocky Linux 9, official RESF image | RHEL-compatible (uses RHCSA skills); free | Verify Gen2/NVMe support for v6/v7 sizes |
+| B: RHEL 9 | Commercially supported | Image surcharge |
+| C: Ubuntu LTS | Huge community | Less overlap with RHCSA; differs from typical enterprise Splunk hosts |
+
+### Decision
+**A.** **Rocky Linux 9** from the official publisher **`resf`** (Rocky Enterprise Software Foundation).
+Avoid paid third-party Rocky images.
+
+### Consequences
+- Dsv6/Dsv7 sizes require **Generation 2** images and the **NVMe** disk controller. Microsoft's NVMe image list includes
+  Rocky Linux 9.6. TODO (phase 1): record the exact image URN (publisher/offer/SKU, Gen2) at first VM creation.
+  Fallback size: D2s_v3 (SCSI).
+- SELinux enforcing and firewalld are on by default. Plan the Splunk ports in firewalld as well as in the NSGs.
+- Marketplace listing details (title, price, Gen2) could not be fetched automatically; confirm in the portal.
+
+### Sources
+- Rocky Linux: migration to new Azure images (publisher `resf`): <https://docs.rockylinux.org/guides/cloud/migration-to-new-azure-images/>
+- Azure NVMe interface: supported images: <https://learn.microsoft.com/en-us/azure/virtual-machines/enable-nvme-interface>
+- Splunk 10.6 system requirements: <https://help.splunk.com/en/splunk-enterprise/administer/install-and-upgrade/10.6/plan-your-splunk-enterprise-installation/system-requirements-for-use-of-splunk-enterprise-on-premises>
+
+### Related
+- ADR-018
+
+---
+
+## ADR-007: License: Splunk Developer license on the License Manager
+
+- **Date:** 2026-11-20 · **Status:** Accepted · **Phase:** 0
+
+### Context
+Distributed features need an Enterprise license. The free license and the trial don't support a distributed
+deployment long-term. Samir has a Splunk Developer license, valid for 3+ more months.
+
+### Options considered
+| Option | Pros | Cons |
+|---|---|---|
+| A: Developer license on one License Manager, all others as peers | Free; 10 GB/day is far above lab ingest; teaches licensing | Must renew every 6 months |
+| B: Trial on each instance | No request needed | Expires; not distributed-friendly |
+
+### Decision
+**A.** Install the Developer license **only on the License Manager**. Every other instance becomes a **license peer**.
+The license file is **never committed** (stored in gitignored `secrets/`).
+
+### Consequences
+- Phase 2: license on the standalone instance first. Phase 3: move it to `splk-mgmt-02` (LM) and configure peers.
+- The License Manager must be on the **same or a later version** than its peers.
+- Renewal: request one week before expiry; track the expiry date in `CLAUDE.local.md`.
+
+### Sources
+- Types of Splunk Enterprise licenses (Developer: 10 GB/day, 6 months, renewal): <https://help.splunk.com/en/splunk-enterprise/administer/admin-manual/10.6/configure-splunk-licenses/types-of-splunk-enterprise-licenses>
+- Configure a license manager: <https://help.splunk.com/en/splunk-enterprise/administer/admin-manual/10.6/configure-splunk-licenses/configure-a-license-manager>
+- Developer license sign-up: <https://dev.splunk.com/enterprise/dev_license/>
+
+### Related
+- ADR-013, ADR-005
+
+---
+
+## ADR-008: Scope: core Splunk Enterprise only
+
+- **Date:** 2026-11-20 · **Status:** Accepted · **Phase:** 0
+
+### Context
+Earlier plans included Enterprise Security, SOAR, UBA and ITSI. The goals are platform administration and SPLK-1003.
+
+### Options considered
+| Option | Pros | Cons |
+|---|---|---|
+| A: Core Splunk Enterprise only | Focus; fits the quota; no extra entitlements | No premium-app experience in this lab |
+| B: Add ES/SOAR/UBA/ITSI | Broader | Needs separate entitlements and much bigger hardware; dilutes focus |
+
+### Decision
+**A.** Core Splunk Enterprise only. ES, SOAR, UBA and ITSI are out of scope for now.
+
+### Consequences
+- Could be revisited after Phase 6 (e.g. ES Admin path), with its own ADR.
+
+### Sources
+- n/a
+
+### Related
+- ADR-009
+
+---
+
+## ADR-009: Phased build, simplest first
+
+- **Date:** 2026-11-20 · **Status:** Accepted · **Phase:** 0
+
+### Context
+Building the full topology on day one hides how each component works and makes troubleshooting hard. Most SPLK-1003
+topics are single-instance or simple distributed topics; clustering is not in the blueprint.
+
+### Options considered
+| Option | Pros | Cons |
+|---|---|---|
+| A: Phases: foundations → standalone → distributed → indexer cluster → SHC → hardening/IaC | Each step builds understanding; matches exam coverage; quota grows gradually | Some rework (e.g. moving the license) |
+| B: Full topology first | Faster to "done" | Overwhelming; poor learning |
+
+### Decision
+**A.** Phased build ([roadmap](roadmap.md)), never the full topology on day one.
+
+### Consequences
+- Phases 2–3 cover almost all SPLK-1003 sections. Phases 4–5 (clustering) are SPLK-2002 territory but important for real work.
+
+### Sources
+- SPLK-1003 blueprint: <https://www.splunk.com/en_us/pdfs/training/splunk-test-blueprint-enterprise-admin.pdf>
+- Splunk Validated Architectures: <https://help.splunk.com/en/data-management/splunk-validated-architectures>
+
+### Related
+- ADR-008, ADR-013, ADR-014, ADR-015, ADR-021
+
+---
+
+## ADR-010: Infrastructure method: portal first, then Terraform
+
+- **Date:** 2026-11-20 · **Status:** Accepted · **Phase:** 0
+
+### Context
+Samir is new to Azure. Infrastructure as code is important for reproducibility and for the portfolio.
+
+### Options considered
+| Option | Pros | Cons |
+|---|---|---|
+| A: Portal first (documenting every setting), Terraform rebuild in Phase 6 | Learn what each setting means; the build log becomes the IaC spec | Manual work first |
+| B: Terraform from day one | Reproducible immediately | Abstracts away the learning; harder debugging for a beginner |
+| C: az CLI only | Scriptable | Neither as visual as the portal nor as declarative as Terraform |
+
+### Decision
+**A.** Build in the **portal first**, logging every setting in [`infra/azure/portal-build-log.md`](../infra/azure/portal-build-log.md).
+Rebuild with **Terraform** in Phase 6. az CLI for read-only checks and ops scripts.
+
+### Consequences
+- The portal build log must be complete enough to translate into Terraform.
+- Note: the portal and newer API versions create **private subnets by default**. Terraform must set `defaultOutboundAccess` explicitly (see `azure-environment.md`).
+
+### Sources
+- Default outbound access: <https://learn.microsoft.com/en-us/azure/virtual-network/ip-services/default-outbound-access>
+
+### Related
+- ADR-011, ADR-022
+
+---
+
+## ADR-011: Network: one VNet, subnet per tier, NSG per subnet
+
+- **Date:** 2026-11-20 · **Status:** Accepted · **Phase:** 0
+
+### Context
+The lab should show realistic segmentation without overengineering. Azure NSGs have default rules, including
+**AllowVNetInBound (priority 65000)**, which allows all traffic within the VNet (and anything the `VirtualNetwork` service tag covers).
+
+### Options considered
+| Option | Pros | Cons |
+|---|---|---|
+| A: One flat subnet | Simplest | No segmentation to learn from |
+| B: One subnet per tier, one NSG per subnet, explicit rules | Realistic; teaches Splunk port flows | More rules to maintain |
+| C: Multiple VNets with peering | Closer to hub-spoke enterprise designs | Overengineering for a lab |
+
+### Decision
+**B.** One VNet `10.10.0.0/16`, **one subnet per tier**, **one NSG per subnet** with **explicit allow rules plus an explicit
+deny** for intra-VNet traffic. Static private IPs for every Splunk node. Address plan and names: ADR-022 (Proposed).
+
+### Consequences
+- Segmentation only becomes real with explicit deny rules above the default AllowVNetInBound (65000).
+- The `VirtualNetwork` service tag also covers peered/connected ranges and **UDR prefixes**. A UDR for the tailnet
+  (100.64.0.0/10) would become part of "VirtualNetwork". Account for that in rule design.
+- Azure reserves 5 IPs per subnet (.0–.3 and the last address). The /24s are oversized but readable.
+- NSG rule matrix is filled in during Phase 1 in [`architecture/network.md`](architecture/network.md).
+
+### Sources
+- NSG overview (default rules): <https://learn.microsoft.com/en-us/azure/virtual-network/network-security-groups-overview>
+- Service tags (`VirtualNetwork`): <https://learn.microsoft.com/en-us/azure/virtual-network/service-tags-overview>
+- VNet FAQ (reserved addresses): <https://learn.microsoft.com/en-us/azure/virtual-network/virtual-networks-faq>
+
+### Related
+- ADR-012, ADR-022
+
+---
+
+## ADR-012: Remote access: Tailscale subnet router, no public IPs on Splunk nodes
+
+- **Date:** 2026-11-20 · **Status:** Accepted · **Phase:** 0
+
+### Context
+We need laptop → lab access (SSH, Splunk Web) and hybrid connectivity (local VMware lab and VPS → Azure) without
+exposing Splunk nodes. Azure VPN Gateway is **denied by policy** for students and would bill hourly anyway.
+
+### Options considered
+| Option | Pros | Cons |
+|---|---|---|
+| A: Public IPs + NSG allow-lists | Simple | Exposes Splunk; IP allow-list maintenance |
+| B: Azure Bastion | Managed SSH/RDP | Only covers admin access, not hybrid log flows; extra cost |
+| C: Azure VPN Gateway | Native | **Denied by policy**; hourly cost |
+| D: Tailscale subnet router VM (`gw-01`) advertising 10.10.0.0/16 | Quick, free tier, works through NAT, covers laptop, VMware lab and VPS | Third-party dependency; one router = single point of failure |
+| E: Plain WireGuard by hand | Maximum learning | Slower to set up; manual key/route management |
+
+### Decision
+**D.** **No public IPs on Splunk nodes.** A Tailscale **subnet router** VM `gw-01` advertises `10.10.0.0/16`. The laptop,
+the VMware lab and the VPS join the tailnet. Plain WireGuard could be a later exercise.
+
+### Consequences
+- **SNAT is on by default:** *"Tailscale uses source network address translation (SNAT)"*, so traffic *"appears to come from the router itself"*.
+  - Fine for SSH, Splunk Web and S2S.
+  - For **syslog from remote devices**, the HF would see `gw-01`'s IP as the source. Options:
+    - `--snat-subnet-routes=false` (Linux only) + a return route for 100.64.0.0/10 to `gw-01` (Azure UDR + NIC IP forwarding, our inference)
+    - Tailscale directly on the HF
+  - Decide in Phase 1/3.
+- `gw-01` itself needs **outbound internet** (Tailscale control plane, DERP). Only outbound TCP 443 and UDP 3478 are needed.
+  Inbound UDP 41641 is optional (direct connections).
+- An Azure **NAT gateway is a "hard NAT"**: Tailscale then uses DERP relays (works, slower). This affects the
+  outbound-access decision (Phase 1).
+- Linux sysctl IP forwarding (`net.ipv4.ip_forward = 1`) is required on `gw-01`.
+- Tailscale's Azure guide also advertises `168.63.129.16/32` and uses split DNS for `internal.cloudapp.net`. Evaluate this together with the DNS decision.
+
+### Sources
+- Azure VPN Gateway (hourly cost): <https://learn.microsoft.com/en-us/azure/vpn-gateway/vpn-gateway-about-vpngateways>
+- Tailscale subnet routers: <https://tailscale.com/kb/1019/subnets>
+- Tailscale on Azure Linux VMs: <https://tailscale.com/kb/1142/cloud-azure-linux>
+- Tailscale Azure reference architecture: <https://tailscale.com/kb/1314/azure-reference-architecture>
+- Tailscale firewall ports: <https://tailscale.com/kb/1082/firewall-ports>
+
+### Related
+- ADR-011, ADR-016, ADR-017, ADR-018
+
+---
+
+## ADR-013: Management tier: two VMs with split roles
+
+- **Date:** 2026-11-20 · **Status:** Accepted · **Phase:** 0
+
+### Context
+Management roles: Cluster Manager (CM), SHC Deployer, Deployment Server (DS; **"agent management"** in 10.x),
+Monitoring Console (MC), License Manager (LM). Splunk 10.6 colocation rules:
+- Agent management (DS) may host the LM, MC or SHC deployer **only if it has 50 or fewer agents**.
+- *"Don't collocate agent management and an indexer cluster manager node under any circumstances."*
+- The deployer *"must run on a separate instance from any cluster member"*. It *"might"* share the CM's instance,
+  *"depends on the manager's load"*.
+- MC: never on an SHC member or a production search head; a DS with < 50 clients or the LM is acceptable.
+
+### Options considered
+| Option | Pros | Cons |
+|---|---|---|
+| A: 4–5 dedicated management VMs | Cleanest separation | More quota/cost; teaches nothing extra at lab scale |
+| B: 2 VMs: `mgmt-01` = CM + Deployer; `mgmt-02` = DS + MC + LM | Follows the colocation rules; `mgmt-02` can exist in Phase 3 before `mgmt-01` | Colocation must be re-checked if load grows |
+| C: 1 VM for everything | Cheapest | Violates the DS + CM rule |
+
+### Decision
+**B.** `splk-mgmt-01` = **Cluster Manager + SHC Deployer**. `splk-mgmt-02` = **Deployment Server (agent management) +
+Monitoring Console + License Manager**.
+
+### Consequences
+- The DS stays under 50 agents (the lab has ~10).
+- The DS manages **UFs and the HF only**. **Never** use it to push to indexer peers (the CM's job) or SHC members (the Deployer's job).
+- The MC on `mgmt-02` must not run unrelated searches.
+
+### Sources
+- Plan an agent management deployment (≤ 50 agents; never with CM; not for peers/SHC members): <https://help.splunk.com/en/splunk-enterprise/administer/update-your-deployment/10.6/configure-the-agent-management-system/plan-a-deployment>
+- Components that help to manage your deployment (colocation table): <https://help.splunk.com/en/splunk-enterprise/administer/distributed-deployment-manual/10.6/overview-of-splunk-enterprise-distributed-deployments/components-that-help-to-manage-your-deployment>
+- SHC system requirements (deployer placement): <https://help.splunk.com/en/splunk-enterprise/administer/distributed-search/10.6/deploy-search-head-clustering/system-requirements-and-other-deployment-considerations-for-search-head-clusters>
+- Use the deployer to distribute apps: <https://help.splunk.com/en/splunk-enterprise/administer/distributed-search/10.6/update-search-head-cluster-members/use-the-deployer-to-distribute-apps-and-configuration-updates>
+- Which instance should host the monitoring console: <https://help.splunk.com/en/splunk-enterprise/administer/monitor/10.6/configure-the-monitoring-console/which-instance-should-host-the-console>
+
+### Related
+- ADR-007, ADR-014, ADR-015, ADR-018
+
+---
+
+## ADR-014: Search tier: one search head, then a 3-member SHC
+
+- **Date:** 2026-11-20 · **Status:** Accepted · **Phase:** 0
+
+### Context
+High-availability search head clustering needs a captain elected by majority. Splunk: *"For high availability search,
+you must deploy at least three members."* *"A two-member cluster is not an inherently stable topology."*
+
+### Options considered
+| Option | Pros | Cons |
+|---|---|---|
+| A: 1 standalone SH, later a 3-member SHC + Deployer | Learn distributed search first, then SHC properly | 2 more VMs in Phase 5 |
+| B: 2 search heads | Cheaper | Can't form a proper HA SHC |
+
+### Decision
+**A.** `splk-sh-01` in Phase 3; grow to a **3-member SHC** (`sh-01..03`) with the Deployer on `mgmt-01` in Phase 5.
+
+### Consequences
+- Choose and document the SHC replication port in Phase 5.
+- Verify KV store behavior in an SHC on 10.6 (PostgreSQL backend).
+
+### Sources
+- SHC system requirements: <https://help.splunk.com/en/splunk-enterprise/administer/distributed-search/10.6/deploy-search-head-clustering/system-requirements-and-other-deployment-considerations-for-search-head-clusters>
+- Deploy a single-member SHC (on two-member instability): <https://help.splunk.com/en/splunk-enterprise/administer/distributed-search/10.6/deploy-search-head-clustering/deploy-a-single-member-search-head-cluster>
+
+### Related
+- ADR-013, ADR-018
+
+---
+
+## ADR-015: Indexing tier: three identical indexer peers
+
+- **Date:** 2026-11-20 · **Status:** Accepted · **Phase:** 0
+
+### Context
+An indexer cluster replicates buckets across peers. Splunk's `server.conf` defaults are `replication_factor = 3` and
+`search_factor = 2`. Homogeneous peers are best practice.
+
+### Options considered
+| Option | Pros | Cons |
+|---|---|---|
+| A: 3 identical peers | Supports the default RF=3/SF=2; realistic failure drills | 6 vCPUs in one family |
+| B: 2 peers | Cheaper | RF/SF max 2; less to learn about fixups |
+
+### Decision
+**A.** `splk-idx-01..03`, identical hardware (ADR-018), each with a **separate data disk** for index storage.
+`idx-01` exists from Phase 3; `idx-02/03` join in Phase 4. RF/SF decided in Phase 4.
+
+### Consequences
+- Keep free-space headroom. Indexing pauses when free disk space falls below **`minFreeSpace`** (in **server.conf**
+  `[diskUsage]`, default 5000 MB).
+
+### Sources
+- server.conf spec (`[clustering]` RF/SF defaults; `[diskUsage]` minFreeSpace): <https://help.splunk.com/en/splunk-enterprise/administer/admin-manual/10.6/configuration-file-reference/10.6.1-configuration-file-reference/server.conf>
+- Splunk Validated Architectures: <https://help.splunk.com/en/data-management/splunk-validated-architectures>
+
+### Related
+- ADR-018
+
+---
+
+## ADR-016: Ingest tier: one heavy forwarder
+
+- **Date:** 2026-11-20 · **Status:** Accepted · **Phase:** 0
+
+### Context
+Some sources need a full Splunk instance in front of the indexers: syslog, APIs/modular inputs, HEC. Splunk 10.6:
+*"For Syslog, the best practice is to use a syslog server, such as syslog-ng or Splunk Connect for Syslog"*, and
+*"use TCP… whenever possible."*
+
+### Options considered
+| Option | Pros | Cons |
+|---|---|---|
+| A: 1 HF (`splk-hf-01`), a syslog server in front of it | Covers syslog/API/HEC; follows syslog best practice | Single point for those sources (fine for a lab) |
+| B: Splunk listening on 514 directly | Simple | Not best practice (restarts lose data; privileged port) |
+| C: 2 HFs | Redundancy | Extra VM; not needed yet |
+
+### Decision
+**A.** One heavy forwarder, maybe a second later. Syslog goes through a **syslog server**, not Splunk listening on 514.
+The specific approach (SC4S vs syslog-ng/rsyslog writing to files that the HF monitors) is decided in Phase 3.
+
+### Consequences
+- Open decisions (Phase 3): syslog approach, HEC location (HF vs indexers).
+- Remote syslog over Tailscale is affected by subnet-router SNAT (ADR-012).
+
+### Sources
+- Get data from network sources (10.6): <https://help.splunk.com/en/splunk-enterprise/get-started/get-data-in/10.6/get-data-from-network-sources>
+- Splunk Connect for Syslog: <https://splunk.github.io/splunk-connect-for-syslog/main/>
+
+### Related
+- ADR-012, ADR-017
+
+---
+
+## ADR-017: Endpoints: mostly local VMware and VPS
+
+- **Date:** 2026-11-20 · **Status:** Accepted · **Phase:** 0
+
+### Context
+Log sources are needed: Windows AD (GOAD DC01/DC02/SRV02), Linux, maybe a firewall. The local VMware lab and a VPS
+already exist. Azure quota is better spent on Splunk nodes.
+
+### Options considered
+| Option | Pros | Cons |
+|---|---|---|
+| A: Mostly local VMware + VPS over Tailscale; small optional cloud endpoints | Saves quota; realistic hybrid forwarding | Depends on the laptop being on |
+| B: All endpoints in Azure | Always available | Quota and cost |
+
+### Decision
+**A.** Endpoints are mostly local (GOAD, other Windows/Linux VMs, maybe a firewall) and the VPS, forwarding over Tailscale.
+Optional small cloud endpoints in `snet-endpoints` (Linux B1s, Windows B2s), subject to the B-series check (ADR-018).
+
+### Consequences
+- UFs on remote endpoints send to the indexers through `gw-01`. Size `gw-01` and watch its throughput.
+
+### Sources
+- Tailscale subnet routers: <https://tailscale.com/kb/1019/subnets>
+
+### Related
+- ADR-012, ADR-016, ADR-018
+
+---
+
+## ADR-018: VM sizing per role
+
+- **Date:** 2026-11-20 · **Status:** Accepted, with a B-series risk to re-validate in Phase 1 · **Phase:** 0
+
+### Context
+Policy allows only `b1s, b1ms, b2s, b2ms, d2s_v3, b1ls, d2s_v5, d2as_v5, d2s_v6, d2s_v7` (max 2 vCPU / 8 GB).
+Family quotas are 10 each (DSv5/DASv5 = 0), and the regional quota is 33.
+
+Splunk reference hardware is far above this:
+- Minimum indexer: 12 physical cores / 24 vCPU, 12 GB RAM.
+- Mid-range indexer: 48 vCPU / 64 GB.
+- Minimum search head: 32 vCPU / 12 GB.
+
+But sizing is driven by ingest volume and search concurrency, and the lab ingests < 1 GB/day with one user.
+
+### Options considered
+| Option | Pros | Cons |
+|---|---|---|
+| A: Steady-load roles on non-burstable D-series, mostly-idle roles on burstable B-series, spread across families | Fits family quotas; cheap | B-series lifecycle risk (below) |
+| B: Everything on D2s_v3 | One family, SCSI (no NVMe concerns) | DSv3 quota 10 → only 5 VMs |
+
+### Decision
+**A.**
+| Role | Size | Family |
+|---|---|---|
+| Indexers `idx-01..03` | **D2s_v6** (2 vCPU / 8 GiB, no temp disk, NVMe, Gen2) | Dsv6 (6 of 10) |
+| Search heads `sh-01..03` | **D2s_v7** (2 vCPU / 8 GiB, NVMe-only images, Gen2) | Dsv7 (6 of 10) |
+| `mgmt-01`, `mgmt-02`, `hf-01` | **B2ms** (2 vCPU / 8 GiB, burstable) | BS |
+| `gw-01` | **B1s** (1 GiB) preferred over **B1ls** (0.5 GiB; `dnf` on Rocky 9 likely struggles). Decide in Phase 1 | BS |
+| Optional cloud endpoints | Linux B1s, Windows B2s | BS |
+
+**Standard SSD only.** A separate data disk for index storage on indexers.
+
+### Consequences
+- **Risk: B-series v1 is End of Life** (retiring 2028-11-15). Since July 2026 capacity restrictions apply:
+  *"New subscriptions can't deploy the affected VM series"*, and existing subscriptions get no additional quota. The
+  policy allows only v1 B sizes.
+  - **TODO (phase 1):** test deployability with `gw-01`.
+  - **Fallback:** D2s_v3 for `mgmt-01/02`, `hf-01` and `gw-01` (DSv3 family: 8 of 10). The Phase 5 total stays ≈ 20 of 33 regional vCPUs,
+    but costs more (D2s_v3 is non-burstable, and `gw-01` would get 8 GiB).
+- Watch search concurrency in the MC (≈ 1 core per concurrent search). A 2-vCPU search head runs very few concurrent searches.
+- Burstable B-series throttle to baseline once CPU credits run out (B2ms baseline 30%). Fine for idle management roles;
+  watch the HF under load.
+- Per-phase quota math: [`architecture/sizing.md`](architecture/sizing.md).
+
+### Sources
+- Splunk reference hardware (10.6): <https://help.splunk.com/en/splunk-enterprise/get-started/deployment-capacity-manual/10.6/performance-reference/reference-hardware>
+- Dsv6 series: <https://learn.microsoft.com/en-us/azure/virtual-machines/sizes/general-purpose/dsv6-series>
+- Dsv7 series: <https://learn.microsoft.com/en-us/azure/virtual-machines/sizes/general-purpose/dsv7-series>
+- NVMe overview: <https://learn.microsoft.com/en-us/azure/virtual-machines/nvme-overview>
+- B-series v1: <https://learn.microsoft.com/en-us/azure/virtual-machines/sizes/general-purpose/bv1-series>
+- B-series CPU credit model: <https://learn.microsoft.com/en-us/azure/virtual-machines/sizes/b-series-cpu-credit-model>
+- Retirements and capacity restrictions: <https://learn.microsoft.com/en-us/azure/virtual-machines/sizes/lifecycle/retirements-and-capacity-restrictions>
+
+### Related
+- ADR-004, ADR-006, ADR-013, ADR-014, ADR-015
+
+---
+
+## ADR-019: Repository: private now, public later
+
+- **Date:** 2026-11-20 · **Status:** Accepted · **Phase:** 0
+
+### Context
+The repo documents the build as a portfolio piece but will contain lab details while work is in progress.
+
+### Options considered
+| Option | Pros | Cons |
+|---|---|---|
+| A: Private now, public later, public-safe from day one | Safe to publish at any time; no history rewrite needed | Discipline required on every commit |
+| B: Private, clean up before publishing | Less discipline now | Secrets in history are hard to remove; risky |
+
+### Decision
+**A.** GitHub repo `splunk-enterprise-on-azure`, **private now, public later**, public-safe from day one.
+
+### Consequences
+- Public-safe rules: [`.claude/rules/security-and-secrets.md`](../.claude/rules/security-and-secrets.md); leak check via pre-commit hook.
+- Choose an open-source license before publishing (Phase 6).
+
+### Sources
+- n/a
+
+### Related
+- ADR-020
+
+---
+
+## ADR-020: Documentation and memory system
+
+- **Date:** 2026-11-21 · **Status:** Accepted · **Phase:** 0
+
+### Context
+This is a long-running project across many sessions, with and without Claude. Claude Code's auto memory is machine-local,
+so the repo must be the source of truth for project state.
+
+### Options considered
+| Option | Pros | Cons |
+|---|---|---|
+| A: Repo docs (status, journal, ADRs, issues, notes, roadmap) + concise CLAUDE.md + rules/skills | Portable, reviewable, public portfolio value | Must be kept current (session-end ritual) |
+| B: Rely on Claude's auto memory | Zero effort | Machine-local, invisible, not a portfolio |
+
+### Decision
+**A.**
+- `CLAUDE.md`: concise; imports `docs/status.md`.
+- `.claude/rules/`: two always-on rules (mentoring, security) and path-scoped rules for docs/notes, splunk, infra/scripts.
+- `.claude/skills/`: `session-start`, `session-end`, `log-decision`, `log-issue`, `write-note`.
+- `.claude/agents/docs-verifier.md`: read-only doc verification.
+- `.claude/settings.json`: allow/ask/deny permissions.
+- `docs/`: status (living), roadmap, decisions, issues, journal, architecture, exam map, templates.
+- `notes/`: lookup cards.
+
+### Consequences
+- `/session-start` and `/session-end` keep the system current; status.md is replaced, not appended.
+- Keep always-loaded context small: CLAUDE.md, status.md and the two always-on rules (target ≈ 200 lines total).
+
+### Sources
+- Claude Code memory (CLAUDE.md, imports, rules): <https://code.claude.com/docs/en/memory>
+- Claude Code skills: <https://code.claude.com/docs/en/skills>
+- Claude Code subagents: <https://code.claude.com/docs/en/sub-agents>
+- Claude Code permissions: <https://code.claude.com/docs/en/permissions>
+
+### Related
+- ADR-019, ADR-021
+
+---
+
+## ADR-021: Learning approach
+
+- **Date:** 2026-11-20 · **Status:** Accepted · **Phase:** 0
+
+### Context
+The goal is deep understanding of Splunk administration (and Azure basics), with SPLK-1003 as a side effect.
+
+### Options considered
+| Option | Pros | Cons |
+|---|---|---|
+| A: Mentored, docs-first, hands-on, lookup notes, phases without dates | Real understanding; reusable notes; no time pressure on depth | Slower than exam cramming |
+| B: Exam-focused cramming | Faster certification | Shallow; doesn't serve the work goal |
+
+### Decision
+**A.** As encoded in [`.claude/rules/mentoring.md`](../.claude/rules/mentoring.md):
+- explain the why
+- docs first, briefly, then practice
+- never assume; verify
+- best practice without overengineering
+- lookup notes instead of memorization
+- phases and milestones, no calendar
+- keep the memory system current
+- public-safe
+- explicit OK for destructive/cost actions
+- reply in Samir's language, repo files in English
+
+### Consequences
+- Notes are drafted by Claude and reviewed by Samir.
+- Coverage is balanced beyond the exam's needs.
+
+### Sources
+- n/a
+
+### Related
+- ADR-009, ADR-020
+
+---
+
+## ADR-022: Naming, tagging, address plan and admin user
+
+- **Date:** 2026-11-21 · **Status:** **Proposed** (confirm before the first Phase 1 resource) · **Phase:** 1
+
+### Context
+Names, tags and IPs are hard to change after resources exist. Microsoft's Cloud Adoption Framework (CAF) publishes
+resource abbreviations: `rg`, `vnet`, `snet`, `nsg`, `vm`, `nic`, `pip`, `osdisk`, `disk`, `rt`, `ng` (NAT gateway);
+private DNS zones have no abbreviation (use the DNS domain name).
+
+### Options considered
+| Option | Pros | Cons |
+|---|---|---|
+| A: CAF-style names, one RG, tags on everything, static IPs per tier plan | Readable; one lifecycle (delete one RG = clean slate) | Long-ish names |
+| B: Ad-hoc names | Faster | Confusing later; harder Terraform mapping |
+
+### Decision (proposed)
+- **Resource group:** `rg-splunklab-gwc` (one RG: same lifecycle for everything).
+- **Network:** VNet `vnet-splunklab-gwc`; subnets `snet-<tier>`; NSGs `nsg-<tier>`.
+- **VMs:** hostname = Azure VM name: `splk-mgmt-01/02`, `splk-idx-01..03`, `splk-sh-01..03`, `splk-hf-01`, `gw-01`
+  (Phase 2 standalone: `splk-sa-01` if throwaway).
+- **Tags on every resource:** `owner=samir`, `project=splunk-lab`, `env=lab`, `role=<role>` (Azure policy adds `created-on`).
+- **Address plan:** see [`architecture/network.md`](architecture/network.md#address-plan-proposed).
+- **Linux admin user:** `labadmin`, SSH key auth only (`~/.ssh/splunk-lab`). Splunk runs as a dedicated `splunk` user.
+  Since 9.1 the UF installs as `splunkfwd` on Linux (when systemd ≥ 219).
+- **DNS names:** decided with the DNS ADR in Phase 1. Avoid `.local`.
+
+### Consequences
+- Scripts select VMs by tag `project=splunk-lab`.
+- Once confirmed, set Status to Accepted and record the date.
+
+### Sources
+- CAF resource abbreviations: <https://learn.microsoft.com/en-us/azure/cloud-adoption-framework/ready/azure-best-practices/resource-abbreviations>
+- UF install on *nix (splunkfwd user): <https://help.splunk.com/en/splunk-enterprise/forward-and-process-data/universal-forwarder-manual/10.6/install-the-universal-forwarder/install-a-nix-universal-forwarder>
+
+### Related
+- ADR-010, ADR-011, ADR-012
