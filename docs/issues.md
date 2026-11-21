@@ -12,6 +12,7 @@ Problems we hit, why they happened, how we fixed them, and what to remember. New
 | [ISS-005](#iss-005-new-quota-request-button-greyed-out) | 2026-11-20/21 | 0 | Azure portal | "New Quota Request" button greyed out | Resolved |
 | [ISS-006](#iss-006-az-vm-delete---ids-expected-at-least-one-argument) | 2026-11-20/21 | 0 | az CLI | `az vm delete --ids` expected at least one argument | Not a bug |
 | [ISS-007](#iss-007-portal-still-showed-vmsrgs-after-cleanup) | 2026-11-20/21 | 0 | Azure portal | Portal still showed VMs/RGs after cleanup | Resolved |
+| [ISS-008](#iss-008-claude-code-allow-rules-let-bash-read-secrets-and-write-files) | 2026-11-21 | 0 | Claude Code permissions | Allow rules let Bash read secrets and write files | Resolved |
 
 > Dates: these seven came up during the 2026-11-20/21 planning sessions; exact day per issue was not recorded.
 
@@ -191,3 +192,47 @@ az vm list -d --subscription "Samir" -o table
 ### Lesson
 Same root cause family as ISS-001: subscription scope. Trust `--subscription "Samir"` in the CLI over
 default portal views.
+
+---
+
+## ISS-008: Claude Code allow rules let Bash read secrets and write files
+
+- **Date:** 2026-11-21 · **Phase:** 0 · **Component:** Claude Code permissions (`.claude/settings.json`) · **Status:** Resolved
+
+### Symptom
+An automated security review of the first commit flagged two problems:
+1. Auto-allowed "read-only" commands could print secrets without a prompt, despite the `Read()` deny rules.
+   Examples: `grep -r <x> secrets/`, `jq . <file>`, `git diff --no-index secrets/<file> /dev/null`.
+2. `git diff/log/show` are not purely read-only: `--output=<file>` writes files and `--ext-diff` can run an external program.
+
+### Environment
+Claude Code 2.1.x, project `.claude/settings.json` from the Phase 0 scaffold.
+
+### Root cause
+- Per the Claude Code docs, `Read()` deny rules apply to Claude's file tools and to Bash `cat/head/tail/sed/tee`.
+  They do **not** apply to `grep -r`, other programs, or scripts that open files themselves.
+- An allow rule like `Bash(git diff *)` allows *every* option of that command.
+- Some secret locations were missing from the deny list: the gh token in `~/.config/gh/`, `~/.git-credentials`,
+  `~/.claude/.credentials.json`, and the token printers `gh auth token` / `az account get-access-token`.
+
+### Fix
+In `.claude/settings.json`:
+- removed `Bash(grep *)` from allow (Claude's Grep tool honors `Read()` denies)
+- added Bash denies for any command mentioning secret paths: `Bash(*secrets/*)`, `Bash(*.ssh/*)`, `Bash(*.azure/*)`,
+  `Bash(*.config/gh/*)`, `Bash(*.git-credentials*)`, `Bash(*.credentials.json*)`, `Bash(*splunk.secret*)`,
+  `Bash(*user-seed.conf*)`, `Bash(*.tfstate*)`
+- denied `Bash(gh auth token*)`, `Bash(az account get-access-token*)`
+- denied `Bash(git * --output*)`, `Bash(git * --no-index*)`, `Bash(git * --ext-diff*)`
+- added `Read()`/`Edit()` denies for `~/.config/gh/**`, `~/.git-credentials`, `~/.claude/.credentials.json`
+
+### Verification
+`jq` validates the file. Restart Claude Code so the new rules certainly apply, then check with `/permissions`.
+
+### Lesson
+- An allow rule allows every option of a command, so "read-only" is only as true as the command's most dangerous flag.
+- Protect secrets in layers: gitignore, `Read()`/`Edit()` denies, Bash denies on the *paths*, and the pre-commit check.
+- OS-level sandboxing (Phase 6 option) is the only real boundary.
+
+### Sources
+- Claude Code permissions (what Read/Edit rules cover; wildcard patterns): <https://code.claude.com/docs/en/permissions>
+- Claude Code sandboxing: <https://code.claude.com/docs/en/sandboxing>

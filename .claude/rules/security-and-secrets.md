@@ -41,8 +41,14 @@ In config examples use placeholders: `pass4SymmKey = <pass4SymmKey>`, `$SPLUNK_A
 - **ask:** anything that creates cost, changes state, deletes, commits, pushes, connects to hosts or installs packages.
   The ask list stays in force even if a broader allow rule is added to `settings.local.json` later.
 - **deny:**
-  - reading/editing `secrets/**`, license files, `user-seed.conf`, `splunk.secret`, keys, `.env*`, Terraform state, `~/.ssh/`, `~/.azure/`
+  - reading/editing `secrets/**`, license files, `user-seed.conf`, `splunk.secret`, keys, `.env*`, Terraform state,
+    `~/.ssh/`, `~/.azure/`, `~/.config/gh/`, `~/.git-credentials`, `~/.claude/.credentials.json`
+  - **any Bash command that mentions** those secret paths (e.g. `*secrets/*`, `*.ssh/*`): `Read()` denies only cover
+    `cat/head/tail/sed/tee`, not `grep -r`, `jq` or git (ISS-008)
+  - token printers (`gh auth token`, `az account get-access-token`); git `--output`, `--no-index`, `--ext-diff`
   - `rm -rf`, force-push, `gh repo delete`
+- Consequence: Claude can't run `ssh -i ~/.ssh/...`. Use `~/.ssh/config` `Host` entries with `IdentityFile` so the
+  command is just `ssh <host>`. Use Claude's Grep tool instead of `grep` (Bash `grep` now prompts).
 - Permission patterns are **guardrails, not a security boundary**. Options, variables and scripts can get around them (per
   Claude Code docs). The real protection is the combination of gitignore, deny rules, the pre-commit check and review.
 - Docs: <https://code.claude.com/docs/en/permissions>
