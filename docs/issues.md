@@ -15,6 +15,7 @@ Problems we hit, why they happened, how we fixed them, and what to remember. New
 | [ISS-008](#iss-008-claude-code-allow-rules-let-bash-read-secrets-and-write-files) | 2026-11-21 | 0 | Claude Code permissions | Allow rules let Bash read secrets and write files | Superseded by ISS-009 |
 | [ISS-009](#iss-009-denylist-patches-were-still-bypassable) | 2026-11-21 | 0 | Claude Code permissions | Denylist patches were still bypassable | Resolved |
 | [ISS-010](#iss-010-tag-key-saved-with-a-trailing-space) | 2026-11-21 | 1 | Azure portal (Tags) | Tag key saved with a trailing space (`"owner "`) | Resolved |
+| [ISS-011](#iss-011-leak-check-flagged-prose-as-a-secret-assignment) | 2026-11-21 | 1 | Leak check | Prose flagged as a secret assignment | Resolved |
 
 > Dates: these seven came up during the 2026-11-20/21 planning sessions; exact day per issue was not recorded.
 
@@ -319,3 +320,42 @@ For each resource: Portal › <resource> › Tags › delete the `owner` row ›
 
 ### Sources
 - Azure tags: <https://learn.microsoft.com/en-us/azure/azure-resource-manager/management/tag-resources> (URL to verify)
+
+---
+
+## ISS-011: Leak check flagged prose as a secret assignment
+
+- **Date:** 2026-11-21 · **Phase:** 1 · **Component:** `scripts/check-public-safe.sh` · **Status:** Resolved
+
+### Symptom
+```
+$ scripts/check-public-safe.sh --all
+  .../docs/architecture/network.md:92: secret assignment (use a <placeholder>)
+  .../docs/decisions.md:943: secret assignment (use a <placeholder>)
+check-public-safe: 2 finding(s). Fix or redact before committing.
+```
+Both lines were prose about the Tailscale auth key: the word "secret", then a colon, then "never in the repo".
+No real secret.
+
+### Environment
+Laptop (WSL), repo root, while writing ADR-024 and `network.md`.
+
+### Root cause
+The pattern `re_secret_assign` matches `secret|password|token|…` followed by `=` or `:` and a non-placeholder
+character. "secret", a colon and a word look like `key: value` to the regex. (Quoting the phrase in this issue
+triggered the check again, so it is described in words here.)
+
+### Fix
+Reworded both lines without a colon after the keyword ("treat it as a secret and never put it in the repo").
+The check was not weakened.
+
+### Verification
+`scripts/check-public-safe.sh --all` → `clean (51 file(s) scanned)`.
+
+### Lesson
+- In docs, don't follow the words secret, password or token with a colon and more words; rephrase instead of
+  bypassing the check.
+- False positives are the price of a simple regex; keep the check strict and fix the wording.
+
+### Sources
+- `scripts/check-public-safe.sh` (pattern `re_secret_assign`)

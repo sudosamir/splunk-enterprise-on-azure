@@ -42,7 +42,7 @@ Blueprint section numbers refer to [`exam/splk-1003-blueprint-map.md`](exam/splk
 - [ ] Decide **DNS approach** (Azure Private DNS auto-registration vs `/etc/hosts`; no `.local`) → ADR
 - [x] Resource group `rg-splunklab-gwc`
 - [x] VNet `vnet-splunklab-gwc` (10.10.0.0/16) + subnets per [`architecture/network.md`](architecture/network.md)
-- [ ] One NSG per subnet with **explicit** rules; fill the NSG rule matrix in `network.md`
+- [x] One NSG per subnet with **explicit** rules; fill the NSG rule matrix in `network.md` (ADR-024, build log entry 4)
 - [ ] Outbound internet implemented as decided (ADR-023): `pip-gw-01` here; the NAT gateway comes in Phase 2
 - [ ] `gw-01`: official Rocky Linux 9 image (record URN, Gen2), size decided (B1s vs B1ls), static IP 10.10.5.10
 - [ ] Tailscale subnet router on `gw-01` advertising 10.10.0.0/16; route approved; laptop joined

@@ -29,6 +29,7 @@ Source URLs were opened and checked on 2026-11-21 unless marked otherwise.
 | [ADR-021](#adr-021-learning-approach) | Learning approach | 2026-11-20 | Accepted | 0 |
 | [ADR-022](#adr-022-naming-tagging-address-plan-and-admin-user) | Naming, tagging, address plan and admin user | 2026-11-21 | Accepted | 1 |
 | [ADR-023](#adr-023-outbound-internet-nat-gateway-for-splunk-subnets-public-ip-on-gw-01) | Outbound internet: NAT gateway for Splunk subnets, public IP on gw-01 | 2026-11-21 | Accepted | 1 |
+| [ADR-024](#adr-024-nsg-baseline-and-gw-01-inbound-access) | NSG baseline and gw-01 inbound access | 2026-11-21 | Accepted | 1 |
 
 ---
 
@@ -870,3 +871,106 @@ private DNS zones have no abbreviation (use the DNS domain name).
 
 ### Related
 - ADRs: ADR-010, ADR-011, ADR-012, ADR-018, ADR-022
+
+---
+
+## ADR-024: NSG baseline and gw-01 inbound access
+
+- **Date:** 2026-11-21 · **Status:** Accepted · **Phase:** 1
+
+### Context
+- [ADR-011](#adr-011-network-one-vnet-subnet-per-tier-nsg-per-subnet): one NSG per subnet.
+  [ADR-012](#adr-012-remote-access-tailscale-subnet-router-no-public-ips-on-splunk-nodes): access only through the
+  Tailscale subnet router `gw-01`. [ADR-023](#adr-023-outbound-internet-nat-gateway-for-splunk-subnets-public-ip-on-gw-01):
+  `gw-01` has a Standard static public IP; the Splunk subnets get a NAT gateway in Phase 2.
+- Default NSG rules allow all traffic between subnets: `AllowVnetInBound` (65000) matches before `DenyAllInbound`
+  (65500), and every subnet is in the `VirtualNetwork` service tag. Custom priorities 100–4096; the first match wins.
+- NSGs are stateful. Inbound, the subnet NSG is evaluated before a NIC NSG; the same order applies to traffic between
+  VMs in the same subnet. Microsoft advises against NSGs on both the subnet and the NIC.
+- A Standard public IP is closed to inbound traffic until an NSG allows it. Inbound rules see traffic after the public
+  IP is translated to the private IP.
+- An NSG only sees the outer packets of the Tailscale tunnel (WireGuard over UDP, or DERP over a TCP 443 connection
+  `gw-01` opened outbound). SSH to `gw-01` over the tailnet never appears as TCP 22.
+- Linux subnet routers SNAT by default: traffic *"appears to come from the router itself"*, so the Splunk subnets see
+  `10.10.5.10` as the source.
+- Tailscale: inbound UDP 41641 is optional (KB 1082); the Azure guide suggests allowing it (KB 1142); the reference
+  architecture puts subnet routers on public IPs *"to ensure direct connections"* (KB 1314). WireGuard documents that
+  it does not respond to unauthenticated packets; Tailscale's KB doesn't state this for its own traffic on that port.
+- `gw-01` has no Tailscale on first boot. Run Command and the serial console reach a VM without any inbound network
+  connection.
+
+### Options considered
+| Topic | Option | Pros | Cons |
+|---|---|---|---|
+| Traffic inside the VNet | **A: custom Deny VirtualNetwork inbound at 4000 + explicit allows** | Real segmentation; every flow documented | Each Splunk flow must be added per phase, including flows within a subnet |
+| | B: Azure defaults only | Nothing to maintain | NSGs block nothing inside the VNet |
+| UDP 41641 on `nsg-access` | **A: allow from `Internet` to 10.10.5.10** | Direct connections even behind hard NATs; uses the public IP from ADR-023 | One UDP port open to the internet |
+| | B: no inbound rule | No inbound exposure | NAT traversal, DERP relay as fallback: slower, harder to troubleshoot |
+| | C: closed first, open if relayed | Decided on evidence | Extra test cycle; decision stays open |
+| `gw-01` bootstrap | **A: Run Command** | No inbound port; works with key-only `labadmin` (ADR-022); scriptable | Non-interactive: the Tailscale login needs an auth key; needs the Azure VM agent |
+| | B: Serial console | Interactive; break-glass path | Needs boot diagnostics and a password user; typed text ends up in boot diagnostics logs |
+| | C: cloud-init custom data | Fully automatic; fits Terraform | Auth key in custom data (Microsoft: "advise *not* to store sensitive data") |
+| | D: temporary SSH from the home IP | Familiar | TCP 22 open to the internet; contradicts ADR-023 |
+| SSH source in Splunk NSGs | **A: 10.10.5.10/32** | Least privilege; matches SNAT | Edit every NSG if `gw-01`'s IP changes or a second router is added |
+| | B: `snet-access` 10.10.5.0/24 | Survives a router rebuild/HA | Any future VM in `snet-access` gets SSH to every Splunk node |
+| | C: application security group | Rules follow the NIC, not the IP | One more resource for one VM |
+| Outbound | **A: Azure defaults** | `dnf`, Splunk downloads, Tailscale, Run Command work | No egress control yet |
+| | B: allow only 80/443 + Tailscale | Fewer protocols out | More rules; silent breakage; ports only (CDN IPs can't be pinned) |
+
+### Decision
+- NSGs at **subnet level only**, no NIC NSGs (VM wizard: *NIC network security group* = **None**).
+- Priority bands: **100–199** admin access from `gw-01` · **200–3999** Splunk flows, added per phase ·
+  **4000** `Deny-VNet-Inbound`.
+- Custom inbound rules only; no custom outbound rules:
+
+| NSG | Pri | Source | Destination | Port/Proto | Action | Name |
+|---|---|---|---|---|---|---|
+| `nsg-access` | 100 | `Internet` | 10.10.5.10 | UDP 41641 | Allow | `Allow-Tailscale-Direct-In` |
+| `nsg-access` | 4000 | VirtualNetwork | VirtualNetwork | Any | Deny | `Deny-VNet-Inbound` |
+| `nsg-mgmt` / `-idx` / `-search` / `-ingest` | 100 | 10.10.5.10 | own subnet CIDR | TCP 22 | Allow | `Allow-SSH-From-Gw` |
+| (same) | 110 | 10.10.5.10 | own subnet CIDR | ICMP | Allow | `Allow-ICMP-From-Gw` |
+| (same) | 4000 | VirtualNetwork | VirtualNetwork | Any | Deny | `Deny-VNet-Inbound` |
+
+- `gw-01` is bootstrapped with **Run Command**. No inbound SSH from the internet, at any time.
+
+### Consequences
+- A Splunk flow works only once it has an explicit allow, including traffic **within** a subnet (e.g. Phase 4 indexer
+  replication). If one is missing, the symptom is a timeout, not a refused connection.
+- The SSH/ICMP rules depend on SNAT. If SNAT is turned off (open question in `network.md`), the source becomes
+  100.64.0.0/10 and these rules change. A UDR for 100.64.0.0/10 would also put tailnet addresses into the
+  `VirtualNetwork` tag (and so under the Deny at 4000).
+- Run Command:
+  - `tailscale up` needs a **tagged, one-off, short-lived auth key**. Treat it as a secret and never put it in the repo or in a
+    file Claude reads.
+  - Action Run Command has no protected parameters (managed Run Command does).
+  - Output is the last 4,096 bytes; 90 minutes maximum; needs outbound 443 to return the results.
+- To check at the `gw-01` build:
+  - VM agent status is **Ready** before relying on Run Command. No doc confirms the agent is in the Rocky image.
+    Fallback: serial console.
+  - Confirm the image publisher: Microsoft's Rocky page lists CIQ; [ADR-006](#adr-006-os-rocky-linux-9-official-image)
+    says the official RESF image.
+- `snet-access` stays free of a NAT gateway (KB 1314: Azure NAT Gateway is a *"Hard NAT"*), as in ADR-023.
+- firewalld on each host must open the same ports. Egress filtering is revisited in Phase 6.
+- The portal shows two ⚠ warnings on `Deny-VNet-Inbound` (AzureLoadBalancer, VNet access). Decided at build time
+  (2026-11-21) to keep the rule set as is: only load balancer health probes are affected and the lab has no load
+  balancer. Details: [`network.md`](architecture/network.md#nsg-rule-matrix).
+
+### Sources (verified 2026-11-21)
+- NSG overview: <https://learn.microsoft.com/en-us/azure/virtual-network/network-security-groups-overview>
+- How NSGs filter traffic: <https://learn.microsoft.com/en-us/azure/virtual-network/network-security-group-how-it-works>
+- Service tags: <https://learn.microsoft.com/en-us/azure/virtual-network/service-tags-overview>
+- Public IP addresses: <https://learn.microsoft.com/en-us/azure/virtual-network/ip-services/public-ip-addresses>
+- Run Command (action): <https://learn.microsoft.com/en-us/azure/virtual-machines/linux/run-command>
+- Run Command (managed): <https://learn.microsoft.com/en-us/azure/virtual-machines/linux/run-command-managed>
+- Serial console (Linux): <https://learn.microsoft.com/en-us/troubleshoot/azure/virtual-machines/linux/serial-console-linux>
+- Custom data: <https://learn.microsoft.com/en-us/azure/virtual-machines/custom-data>
+- Rocky Linux on Azure: <https://learn.microsoft.com/en-us/azure/virtual-machines/workloads/rocky-linux/rocky-linux-options>
+- Tailscale firewall ports (KB 1082): <https://tailscale.com/kb/1082/firewall-ports>
+- Tailscale on an Azure Linux VM (KB 1142): <https://tailscale.com/kb/1142/cloud-azure-linux>
+- Tailscale Azure reference architecture (KB 1314): <https://tailscale.com/kb/1314/azure-reference-architecture>
+- Tailscale subnet routers (KB 1019): <https://tailscale.com/kb/1019/subnets>
+- Tailscale auth keys (KB 1085): <https://tailscale.com/kb/1085/auth-keys>
+- WireGuard protocol: <https://www.wireguard.com/protocol/>
+
+### Related
+- ADRs: ADR-006, ADR-011, ADR-012, ADR-022, ADR-023

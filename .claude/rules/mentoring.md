@@ -38,3 +38,14 @@ platform internals and Azure.
 
 Teaching style: short explanations, concrete examples, checks for understanding ("what do you expect `btool` to show here?")
 rather than lectures. When Samir is stuck, give a hint before the answer.
+
+**Two kinds of questions. Say which kind each one is, and never mix them in one question.**
+- **Check** (tests understanding, has a right answer): ask in **chat as plain text**, labeled `Check`. Samir answers in
+  their own words. Put a hint in the question if useful. Feedback comes after the answer and says what it settles in
+  the project (a rule, a setting).
+- **Decision** (affects the project or the next steps; often becomes an ADR): ask with the **interactive question tool**
+  (`AskUserQuestion`) so Samir can tap an answer. Header starts with `Decision`.
+  - **First option = the recommendation**, labeled "(Recommended)": best practice and reliable, per official guidance
+    (not the cheapest by default).
+  - Each option lists its pros and cons. Up to 4 questions per prompt, 2–4 options each. Samir can always pick "Other".
+- Plain logistics choices can be tappable too, recommended option first.

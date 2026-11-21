@@ -25,7 +25,7 @@ Planned order:
 1. ~~Budget + alert (Cost Management): check access first~~ done, see entry 1
 2. ~~Resource group `rg-splunklab-gwc` (ADR-022)~~ done, see entry 2
 3. ~~VNet `vnet-splunklab-gwc` + subnets (note the *private subnet* / default outbound setting)~~ done, see entry 3
-4. NSGs per subnet + rules + subnet associations
+4. ~~NSGs per subnet + rules + subnet associations~~ done, see entry 4
 5. `gw-01`: image URN (official Rocky 9, publisher `resf`, Gen2), size, NIC/static IP, public IP `pip-gw-01`
    (ADR-023), tags, auto-shutdown
 6. NAT gateway `ng-splunklab-gwc` + `pip-ng-splunklab-gwc` on the Splunk subnets (ADR-023): just before the first
@@ -110,3 +110,74 @@ Planned order:
 - Cost: free.
 - Terraform resources: `azurerm_virtual_network`, `azurerm_subnet` with default outbound access explicitly disabled
   (TODO (phase 6): verify the argument name)
+
+### 4. Network security groups: nsg-access (+ baseline NSGs)
+- Date: 2026-11-21 · Phase: 1 · Related ADR: ADR-011, ADR-022, ADR-024
+- Blade / path: Portal › Network security groups › + Create (tabs: Basics, Tags, Review + create; the breadcrumb
+  shows "Network foundation | Network security groups"). Rules: NSG › Settings › Inbound security rules › + Add.
+  Association: NSG › Settings › Subnets › + Associate.
+- Rule set and reasons: [`network.md`](../../docs/architecture/network.md#nsg-rule-matrix) (ADR-024).
+
+**`nsg-access`**
+
+| Tab / pane | Setting | Value | Why / default? |
+|---|---|---|---|
+| Basics | Subscription / Resource group / Region | Samir / `rg-splunklab-gwc` / Germany West Central | ADR-002, ADR-003, ADR-022 |
+| Basics | Name | `nsg-access` | ADR-022 |
+| Tags | owner / project / env / role | `samir` / `splunk-lab` / `lab` / `network` | ADR-022 (keys typed, not picked from suggestions: ISS-010) |
+| Inbound rule | `Allow-Tailscale-Direct-In` | Source: Service Tag `Internet`, ports `*` · Destination: IP Addresses `10.10.5.10` · Service: Custom · Port `41641` · UDP · Allow · Priority 100 · Description "Tailscale direct connections (ADR-024)" | ADR-024. Destination is the private IP: NSGs see inbound traffic after public → private translation |
+| Inbound rule | `Deny-VNet-Inbound` | Source: Service Tag `VirtualNetwork`, ports `*` · Destination: Service Tag `VirtualNetwork` · Service: Custom · Port `*` · Any · **Deny** · Priority 4000 · Description "Override AllowVnetInBound (ADR-024)" | ADR-024. The portal shows two ⚠ warnings on this rule: expected, see `network.md` |
+| Outbound rules | none added | Azure defaults kept | ADR-024 |
+| Subnets | Associate | `vnet-splunklab-gwc` / `snet-access` | Subnet level only, no NIC NSGs (ADR-024) |
+
+- Portal: the Protocol options are Any / TCP / UDP / **ICMPv4** / ICMPv6 (no plain "ICMP").
+- Verification (laptop WSL, read-only):
+  ```
+  $ az network nsg rule list -g rg-splunklab-gwc --nsg-name nsg-access --subscription "Samir" \
+      --query "[].{name:name, pri:priority, dir:direction, src:sourceAddressPrefix, dst:destinationAddressPrefix, port:destinationPortRange, proto:protocol, access:access}" -o table
+  Name                       Pri    Dir      Src             Dst             Port    Proto    Access
+  Allow-Tailscale-Direct-In  100    Inbound  Internet        10.10.5.10      41641   UDP      Allow
+  Deny-VNet-Inbound          4000   Inbound  VirtualNetwork  VirtualNetwork  *       *        Deny
+  ```
+  `az network nsg show … --query tags` showed the 4 tags + `created-on`, no stray spaces. Subnet list:
+  `snet-access` → `nsg-access`, the other four `None` at that point.
+- Cost: free.
+- Terraform resources: `azurerm_network_security_group`, `azurerm_network_security_rule`,
+  `azurerm_subnet_network_security_group_association` (TODO (phase 6): verify names and arguments)
+
+**Baseline NSGs** (`nsg-mgmt`, `nsg-idx`, `nsg-search`, `nsg-ingest`)
+
+| Tab / pane | Setting | Value | Why / default? |
+|---|---|---|---|
+| Basics | Subscription / Resource group / Region | Samir / `rg-splunklab-gwc` / Germany West Central | As `nsg-access` |
+| Basics | Name | `nsg-mgmt`, `nsg-idx`, `nsg-search`, `nsg-ingest` | ADR-022 |
+| Tags | owner / project / env / role | `samir` / `splunk-lab` / `lab` / `network` | ADR-022 |
+| Inbound rule | `Allow-SSH-From-Gw` | Source: IP Addresses `10.10.5.10`, ports `*` · Destination: IP Addresses = **own subnet CIDR** · Service: Custom · Port `22` · TCP · Allow · Priority 100 · Description "SSH from gw-01 (SNAT), ADR-024" | ADR-024: with Tailscale SNAT the source is `gw-01` |
+| Inbound rule | `Allow-ICMP-From-Gw` | Same source/destination · Port `*` · **ICMPv4** · Allow · Priority 110 · Description "Ping/traceroute from gw-01, ADR-024" | Troubleshooting from the laptop |
+| Inbound rule | `Deny-VNet-Inbound` | As in `nsg-access` (priority 4000) | ADR-024 |
+| Outbound rules | none added | Azure defaults kept | ADR-024 |
+| Subnets | Associate | `nsg-mgmt` → `snet-mgmt` (10.10.1.0/24) · `nsg-idx` → `snet-idx` (10.10.2.0/24) · `nsg-search` → `snet-search` (10.10.3.0/24) · `nsg-ingest` → `snet-ingest` (10.10.4.0/24) | One NSG per subnet (ADR-011) |
+
+- Method: `nsg-mgmt` and `nsg-idx` in the portal; `nsg-search` and `nsg-ingest` with the az CLI at Samir's request
+  (same settings): [`cli/nsg-baseline-create.sh`](cli/nsg-baseline-create.sh). A deliberate exception to ADR-010's
+  portal-first approach for a repeated step.
+- Protocol casing differs: portal-created rules store `TCP`/`ICMP`, CLI-created ones `Tcp`/`Icmp`. Same effect.
+  TODO (phase 6): check whether the azurerm provider shows this as a diff on import/plan.
+- Verification (laptop WSL, read-only, all 5 NSGs): [`cli/nsg-verify.sh`](cli/nsg-verify.sh). The rule lists matched
+  the matrix in `network.md` exactly. Tags and associations:
+  ```
+  Name        Owner    Project     Env    Role     Keys
+  nsg-access  samir    splunk-lab  lab    network  5
+  nsg-idx     samir    splunk-lab  lab    network  5
+  nsg-ingest  samir    splunk-lab  lab    network  5
+  nsg-mgmt    samir    splunk-lab  lab    network  5
+  nsg-search  samir    splunk-lab  lab    network  5
+
+  snet-access     False   nsg-access
+  snet-idx        False   nsg-idx
+  snet-mgmt       False   nsg-mgmt
+  snet-search     False   nsg-search
+  snet-ingest     False   nsg-ingest
+  ```
+  (5 keys = the 4 ADR-022 tags + `created-on`; `False` = subnet still private after the association.)
+- Cost: free.

@@ -26,7 +26,8 @@ TODO (phase 2): decide where the standalone `splk-sa-01` lives (e.g. `snet-searc
 Conventional defaults. **Verify each against 10.6 docs when implementing** and record the source here.
 | Port | Proto | From → To | Purpose | Phase | Verified |
 |---|---|---|---|---|---|
-| 22 | TCP | tailnet (laptop) → all VMs | SSH (key auth only) | 1 | TODO (phase 1) |
+| 22 | TCP | tailnet (laptop) → all VMs; NSGs see source `gw-01` 10.10.5.10 (SNAT) | SSH (key auth only) | 1 | ADR-024 |
+| ICMP | ICMP | tailnet (laptop) → Splunk VMs; source `gw-01` (SNAT) | ping/traceroute for troubleshooting | 1 | ADR-024 |
 | 8000 | TCP | tailnet → search heads, MC (and standalone) | Splunk Web | 2 | TODO (phase 2) |
 | 8089 | TCP | SH → peers; CM ↔ peers/SHs; DS ← clients; MC → all; LM ← peers | splunkd management/REST | 2–5 | TODO (phase 3) |
 | 9997 | TCP | UFs/HF → indexers | S2S forwarding (convention) | 2–3 | TODO (phase 2) |
@@ -35,34 +36,55 @@ Conventional defaults. **Verify each against 10.6 docs when implementing** and r
 | 8088 | TCP | sources → HF or indexers | HEC (location TBD) | 2–3 | TODO (phase 2) |
 | 8191 (+ local KV store ports) | TCP | SHC members ↔ members | KV store. 10.6 uses PostgreSQL; the `[kvstore] port` default is still 8191 and newer KV store versions also use 5432–5435, 6432, 8008, 2379, 2380. Which ones must be reachable between nodes is **unverified** | 2/5 | TODO (phase 5) |
 | 514 or high port | TCP preferred / UDP | appliances → syslog server on HF | Syslog (Splunk 10.6: use a syslog server; TCP where possible) | 3 | TODO (phase 3) |
-| 443 out, 3478/UDP out (41641/UDP in optional) | | `gw-01` → internet | Tailscale control plane, DERP, STUN (direct connections) | 1 | Tailscale KB 1082 |
+| 443 out, 3478/UDP out, 41641/UDP in | | `gw-01` ↔ internet | Tailscale control plane, DERP, STUN; 41641 in for direct connections | 1 | Tailscale KB 1082, ADR-024 |
 
 Remember the **host firewall** too: Rocky 9 ships with firewalld enabled. Open the same ports there as in the NSGs.
 
 ## NSG rule matrix
-TODO (phase 1): fill in per NSG. Design rules:
-- One NSG per subnet (`nsg-<tier>`).
-- Explicit **allow** rules for the flows above (source = subnet CIDR or tailnet range), then an explicit **deny**
-  for `VirtualNetwork` → `VirtualNetwork` at a priority *above* the default **AllowVNetInBound (65000)**,
-  e.g. 4000. Without that deny, the default rule allows everything inside the VNet.
+Decided in [ADR-024](../decisions.md#adr-024-nsg-baseline-and-gw-01-inbound-access). Design rules:
+- One NSG per subnet (`nsg-<tier>`), associated with the **subnet only**. No NIC NSGs: in the VM wizard set
+  *NIC network security group* to **None** (Microsoft advises against NSGs on both levels).
+- Explicit **allow** rules for the flows above, then `Deny-VNet-Inbound` (`VirtualNetwork` → `VirtualNetwork`) at
+  **4000**, which is evaluated before the default **AllowVNetInBound (65000)**. Without it, the default rule allows
+  everything inside the VNet.
+- The deny also blocks traffic **between VMs in the same subnet** (the same evaluation order applies). Flows inside a
+  subnet (e.g. `idx` ↔ `idx` replication in Phase 4) need their own allow.
+- Priority bands: **100–199** admin access from `gw-01` · **200–3999** Splunk flows, added per phase in steps of 10 ·
+  **4000** deny.
+- Tailscale SNAT: laptop → Splunk node arrives from **10.10.5.10**, so admin rules use that source. If SNAT is turned
+  off (open question 1 below), these rules must change.
+- NSGs are stateful (replies to an allowed flow pass). Inbound rules see traffic **after** a public IP is translated to
+  the private IP, so the `nsg-access` rule targets 10.10.5.10, not the public IP.
+- Outbound: Azure defaults only, no custom rules (revisit in Phase 6 hardening).
 - Default rules for reference:
   - Inbound: AllowVNetInBound 65000, AllowAzureLoadBalancerInBound 65001, DenyAllInbound 65500.
   - Outbound: AllowVnetOutBound 65000, AllowInternetOutBound 65001, DenyAllOutBound 65500.
-- The `VirtualNetwork` service tag also covers peered/connected ranges and **UDR prefixes**. A UDR for 100.64.0.0/10
-  would make tailnet traffic count as "VirtualNetwork".
+- The `VirtualNetwork` service tag also covers peered/connected ranges, the host virtual IP and **UDR prefixes**
+  (and *"might also contain default routes"*). A UDR for 100.64.0.0/10 would make tailnet traffic count as "VirtualNetwork".
+- Platform IPs 168.63.129.16 and 169.254.169.254 (DHCP, DNS, IMDS, health) aren't subject to NSG rules by default.
+- **Expected portal warnings (⚠) on `Deny-VNet-Inbound`:** (1) *"denies traffic from AzureLoadBalancer"*: only load
+  balancer health probes are subject to NSGs, and the lab has no load balancer; the VM agent/Run Command, DNS, DHCP
+  and IMDS are not affected. If a load balancer is ever added, add `Allow-AzureLB-Inbound` (source `AzureLoadBalancer`)
+  at 3990. (2) *"denies virtual network access"*: that is the purpose of the rule. Kept as is (decided 2026-11-21).
+  Source: <https://learn.microsoft.com/en-us/azure/virtual-network/what-is-ip-address-168-63-129-16> (verified 2026-11-21).
 
-| NSG | Priority | Direction | Source | Destination | Port | Action | Purpose |
-|---|---|---|---|---|---|---|---|
-| `nsg-access` | | | | | | | TODO (phase 1) |
-| `nsg-mgmt` | | | | | | | TODO (phase 3) |
-| `nsg-idx` | | | | | | | TODO (phase 3) |
-| `nsg-search` | | | | | | | TODO (phase 3) |
-| `nsg-ingest` | | | | | | | TODO (phase 3) |
-| `nsg-endpoints` | | | | | | | TODO (optional) |
+| NSG | Priority | Direction | Source | Destination | Port | Action | Name | Phase |
+|---|---|---|---|---|---|---|---|---|
+| `nsg-access` | 100 | Inbound | `Internet` (service tag) | 10.10.5.10 | UDP 41641 | Allow | `Allow-Tailscale-Direct-In` | 1 |
+| `nsg-access` | 4000 | Inbound | VirtualNetwork | VirtualNetwork | Any | Deny | `Deny-VNet-Inbound` | 1 |
+| `nsg-mgmt`, `nsg-idx`, `nsg-search`, `nsg-ingest` | 100 | Inbound | 10.10.5.10 | own subnet CIDR | TCP 22 | Allow | `Allow-SSH-From-Gw` | 1 |
+| (same four) | 110 | Inbound | 10.10.5.10 | own subnet CIDR | ICMP | Allow | `Allow-ICMP-From-Gw` | 1 |
+| (same four) | 4000 | Inbound | VirtualNetwork | VirtualNetwork | Any | Deny | `Deny-VNet-Inbound` | 1 |
+| (same four) | 200–3999 | Inbound | per flow | per flow | per flow | Allow | per flow | TODO (phase 2–5): add from the ports table as each flow is built |
+| `nsg-endpoints` | | | | | | | | TODO (optional): only if `snet-endpoints` is created |
 
-Sources:
+Own subnet CIDR: `nsg-mgmt` 10.10.1.0/24 · `nsg-idx` 10.10.2.0/24 · `nsg-search` 10.10.3.0/24 · `nsg-ingest` 10.10.4.0/24.
+
+Sources (verified 2026-11-21):
 - NSG overview: <https://learn.microsoft.com/en-us/azure/virtual-network/network-security-groups-overview>
+- How NSGs filter traffic: <https://learn.microsoft.com/en-us/azure/virtual-network/network-security-group-how-it-works>
 - Service tags: <https://learn.microsoft.com/en-us/azure/virtual-network/service-tags-overview>
+- Public IP addresses: <https://learn.microsoft.com/en-us/azure/virtual-network/ip-services/public-ip-addresses>
 - VNet FAQ (reserved IPs): <https://learn.microsoft.com/en-us/azure/virtual-network/virtual-networks-faq>
 
 ## Tailscale design
@@ -70,7 +92,10 @@ Sources:
 - Linux prerequisites: `net.ipv4.ip_forward = 1` (and the IPv6 equivalent) in `/etc/sysctl.d/99-tailscale.conf`.
 - The laptop, the VMware lab hosts (or a router VM there) and the VPS join the tailnet. Splunk nodes do **not** run Tailscale (by default).
 - Only outbound connectivity is required (TCP 443, UDP 3478). Inbound UDP 41641 on `gw-01` is optional and allows
-  direct (non-relayed) connections, but only with a public IP on `gw-01`.
+  direct (non-relayed) connections, but only with a public IP on `gw-01`. **Allowed** in `nsg-access` (ADR-024).
+- Bootstrap (ADR-024): Tailscale is installed with **Azure Run Command** (no inbound SSH). Run Command is
+  non-interactive, so `tailscale up` uses a tagged, one-off, short-lived auth key (treat it as a secret and never put it in the repo).
+  Check the VM agent status is *Ready* first; fallback is the serial console.
 
 ### Open questions (decide in Phase 1, revisit in Phase 3)
 1. **SNAT vs real source IPs.** By default *"Tailscale uses source network address translation (SNAT)"*, so traffic *"appears to come from the router itself"*.
@@ -100,7 +125,7 @@ Decision ([ADR-023](../decisions.md#adr-023-outbound-internet-nat-gateway-for-sp
 | `snet-mgmt`, `snet-idx`, `snet-search`, `snet-ingest` (+ `snet-endpoints` if used) | One **NAT gateway** (+ its public IP) |
 | `snet-access` (`gw-01`) | `gw-01`'s own **Standard static public IP**; **no NAT gateway** on this subnet (it would override the VM's IP) |
 
-- `nsg-access`: no inbound from the internet (UDP 41641 optional, decided at the `gw-01` build). SSH only via the tailnet.
+- `nsg-access`: no inbound from the internet except UDP 41641 (ADR-024). SSH only via the tailnet.
 - Don't add 0.0.0.0/0 UDRs to the Splunk subnets: a route to an appliance overrides the NAT gateway.
 - TODO (phase 1): NAT gateway SKU (Standard vs StandardV2) and regional support, verified before creation.
 
