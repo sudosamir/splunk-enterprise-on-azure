@@ -9,8 +9,8 @@ paths:
 ## Always
 - **`--subscription "Samir"`** on every az command, even read-only ones. In the portal, check the Subscription
   filter (ISS-001, ISS-007).
-- Region **`germanywestcentral`**. One resource group for the lab (proposed `rg-splunklab-gwc`, ADR-022).
-- Tags on every resource: `owner=samir`, `project=splunk-lab`, `env=lab`, `role=<role>` (ADR-022).
+- Region **`germanywestcentral`**. One resource group for the lab: `rg-splunklab-gwc` (ADR-022).
+- Tags on every resource: `owner=samir`, `project=splunk-lab`, `env=lab`, `role=<role>` (ADR-022; non-VM: `shared` for the RG, `network` for network resources).
   Azure policy also adds a `created-on` tag automatically.
 - Names follow Microsoft Cloud Adoption Framework abbreviations (`rg-`, `vnet-`, `snet-`, `nsg-`, `vm`, ...).
   Hostname = Azure VM name.

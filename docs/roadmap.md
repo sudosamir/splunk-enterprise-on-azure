@@ -6,8 +6,8 @@ Blueprint section numbers refer to [`exam/splk-1003-blueprint-map.md`](exam/splk
 
 | Phase | Name | Status |
 |---|---|---|
-| 0 | Repo & memory system | In progress |
-| 1 | Azure foundations | Not started |
+| 0 | Repo & memory system | Done |
+| 1 | Azure foundations | In progress |
 | 2 | Standalone Splunk | Not started |
 | 3 | Distributed, non-clustered | Not started |
 | 4 | Indexer cluster | Not started |
@@ -23,9 +23,9 @@ Blueprint section numbers refer to [`exam/splk-1003-blueprint-map.md`](exam/splk
 - [x] Regional vCPU quota raised to 33; old resources deleted
 - [x] Tools ready in WSL; SSH key `~/.ssh/splunk-lab`; Developer license on hand
 - [x] Private GitHub repo created and cloned
-- [ ] Scaffold: docs, notes, infra, splunk, scripts, Claude Code rules/skills/agent/settings
-- [ ] Public-safe check script + pre-commit hook enabled (`git config core.hooksPath .githooks`)
-- [ ] First commit and push
+- [x] Scaffold: docs, notes, infra, splunk, scripts, Claude Code rules/skills/agent/settings
+- [x] Public-safe check script + pre-commit hook enabled (`git config core.hooksPath .githooks`)
+- [x] First commit and push
 
 **Blueprint:** none.
 **Done when:** the scaffold is pushed, and in a fresh session `/session-start` produces a correct recap.
@@ -35,15 +35,15 @@ Blueprint section numbers refer to [`exam/splk-1003-blueprint-map.md`](exam/splk
 ## Phase 1: Azure foundations
 **Goal:** a cheap, segmented, reachable network with nothing exposed publicly, built in the portal and fully documented.
 **Prerequisites:** Phase 0.
-- [ ] Check Cost Management access on this subscription; create a **budget with alert**
+- [x] Check Cost Management access on this subscription; create a **budget with alert** (€50/month, build log entry 1)
 - [ ] Decide the **auto-shutdown** approach (per-VM auto-shutdown schedule and/or `scripts/lab-stop.sh`)
-- [ ] Confirm naming, tagging, IP plan and admin user (ADR-022 → Accepted)
-- [ ] Verify current **default outbound access** guidance on Microsoft Learn → outbound-internet ADR
+- [x] Confirm naming, tagging, IP plan and admin user (ADR-022 → Accepted)
+- [x] Verify current **default outbound access** guidance on Microsoft Learn → outbound-internet ADR (ADR-023)
 - [ ] Decide **DNS approach** (Azure Private DNS auto-registration vs `/etc/hosts`; no `.local`) → ADR
-- [ ] Resource group `rg-splunklab-gwc`
-- [ ] VNet `vnet-splunklab-gwc` (10.10.0.0/16) + subnets per [`architecture/network.md`](architecture/network.md)
+- [x] Resource group `rg-splunklab-gwc`
+- [x] VNet `vnet-splunklab-gwc` (10.10.0.0/16) + subnets per [`architecture/network.md`](architecture/network.md)
 - [ ] One NSG per subnet with **explicit** rules; fill the NSG rule matrix in `network.md`
-- [ ] Outbound internet implemented as decided
+- [ ] Outbound internet implemented as decided (ADR-023): `pip-gw-01` here; the NAT gateway comes in Phase 2
 - [ ] `gw-01`: official Rocky Linux 9 image (record URN, Gen2), size decided (B1s vs B1ls), static IP 10.10.5.10
 - [ ] Tailscale subnet router on `gw-01` advertising 10.10.0.0/16; route approved; laptop joined
 - [ ] Decide SNAT behavior of the subnet router (impact on syslog source IPs in Phase 3)
@@ -63,6 +63,7 @@ Blueprint section numbers refer to [`exam/splk-1003-blueprint-map.md`](exam/splk
 ## Phase 2: Standalone Splunk
 **Goal:** learn single-instance Splunk deeply: install, configuration layering, indexes, licensing, users, inputs, parsing.
 **Prerequisites:** Phase 1. Decide **throwaway standalone VM (`splk-sa-01`, recommended) vs reuse**.
+- [ ] NAT gateway `ng-splunklab-gwc` attached to the Splunk subnets, before the first Splunk VM (ADR-023)
 - [ ] VM + Standard SSD data disk for indexes; mount, fstab, ownership
 - [ ] OS prep: dedicated `splunk` user, THP disabled, ulimits, chrony, host firewall (firewalld) rules
 - [ ] Install Splunk Enterprise 10.6 under `/opt/splunk`; boot-start via systemd (`-systemd-managed 1 -user splunk`)

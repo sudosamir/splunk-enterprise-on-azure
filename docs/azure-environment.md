@@ -80,7 +80,26 @@ see ISS-002 for the CLI flag that didn't work).
   - <https://learn.microsoft.com/en-us/azure/virtual-network/ip-services/default-outbound-access>
   - <https://techcommunity.microsoft.com/t5/azure-networking-blog/private-subnets-by-default-in-azure-virtual-networks-what/ba-p/4513778>
   - <https://tailscale.com/kb/1314/azure-reference-architecture>
-- **TODO (phase 1):** decide and record an ADR. See the options in [`architecture/network.md`](architecture/network.md#outbound-internet-open-decision-phase-1).
+- **Decided:** [ADR-023](decisions.md#adr-023-outbound-internet-nat-gateway-for-splunk-subnets-public-ip-on-gw-01)
+  (NAT gateway for the Splunk subnets, public IP on `gw-01`). Summary in [`architecture/network.md`](architecture/network.md#outbound-internet-decided-adr-023).
+
+## Cost Management and budgets
+- **Supported on this subscription:** the overview shows *Plan: Azure Plan* and real cost data (checked 2026-11-21).
+  Microsoft Learn: *"Classic Cloud Solution Provider (CSP) and sponsorship subscriptions aren't supported in Cost Management"*
+  (Azure for Students isn't either), so check the plan/offer before relying on budgets.
+- A budget **only alerts**: *"Resources aren't affected, and your consumption isn't stopped."* Up to five thresholds
+  and five email addresses; *actual* or *forecasted* cost.
+- **Delay:** cost data is *"typically available within 8-24 hours and budgets are evaluated against these costs every
+  24 hours"*. An alert can arrive a day or more after the spend: a safety net, not a kill switch.
+- Budgets are free. Cost data doesn't factor in credits.
+- **Portal gotcha:** the global Cost Management page may open at a management group scope (*Tenant Root Group*).
+  Open it from Subscriptions › Samir › Cost Management instead.
+- Our budget: see [`infra/azure/portal-build-log.md`](../infra/azure/portal-build-log.md) entry 1.
+- Sources (verified 2026-11-21):
+  - <https://learn.microsoft.com/en-us/azure/cost-management-billing/costs/tutorial-acm-create-budgets>
+  - <https://learn.microsoft.com/en-us/azure/cost-management-billing/costs/understand-cost-mgt-data>
+  - <https://learn.microsoft.com/en-us/azure/cost-management-billing/costs/overview-cost-management>
+  - <https://azure.microsoft.com/en-us/pricing/details/cost-management/>
 
 ## Auto-shutdown
 - The per-VM **auto-shutdown** schedule exists (default time zone UTC; set it to local time).

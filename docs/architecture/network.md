@@ -3,9 +3,9 @@
 Design for `vnet-splunklab-gwc` (Germany West Central). Principles:
 [ADR-011](../decisions.md#adr-011-network-one-vnet-subnet-per-tier-nsg-per-subnet) (subnet per tier, NSG per subnet)
 and [ADR-012](../decisions.md#adr-012-remote-access-tailscale-subnet-router-no-public-ips-on-splunk-nodes)
-(Tailscale, no public IPs on Splunk nodes). Names/IPs are **Proposed** until Phase 1 (ADR-022).
+(Tailscale, no public IPs on Splunk nodes). Names/IPs: [ADR-022](../decisions.md#adr-022-naming-tagging-address-plan-and-admin-user) (Accepted).
 
-## Address plan (Proposed)
+## Address plan
 VNet `10.10.0.0/16`. Azure reserves 5 addresses per subnet (.0 network, .1 gateway, .2–.3 DNS, last = broadcast),
 so the first usable host is `.4`. The /24s are oversized but readable.
 
@@ -89,19 +89,20 @@ Sources:
 - Azure reference architecture: <https://tailscale.com/kb/1314/azure-reference-architecture>
 - Firewall ports: <https://tailscale.com/kb/1082/firewall-ports>
 
-## Outbound internet (open decision, Phase 1)
-VMs need outbound for `dnf`, Splunk downloads and Tailscale.
-- **Since 2026-04-01 the portal creates new VNets with private subnets** (no default outbound access). Some explicit method is required.
-- See [`azure-environment.md`](../azure-environment.md#default-outbound-access-phase-1-decision-input).
+## Outbound internet (decided: ADR-023)
+VMs need outbound for `dnf`, Splunk downloads and Tailscale. **Since 2026-04-01 the portal creates new VNets with
+private subnets** (no default outbound access), so an explicit method is required
+([`azure-environment.md`](../azure-environment.md#default-outbound-access-phase-1-decision-input)).
 
-| Option | Pros | Cons |
-|---|---|---|
-| NAT gateway on the subnets | Microsoft-recommended; simple; no VM involved | Billed per hour while it exists (plus data); **hard NAT** → Tailscale falls back to DERP relays |
-| Standard public IP on `gw-01` only (outbound-only NSG; optional UDP 41641 in) + others via a NAT gateway or via `gw-01` | Tailscale direct connections; `gw-01` isn't a Splunk node | Public IP billed while it exists; needs a careful NSG |
-| `gw-01` as NAT router for the other subnets (UDR 0.0.0.0/0 → `gw-01`, IP forwarding) | Cheapest; most learning | Single point of failure; `gw-01` itself still needs a public IP or NAT; UDR + `VirtualNetwork` tag interaction |
-| Standard LB outbound rules | Documented option | Overkill for a lab |
+Decision ([ADR-023](../decisions.md#adr-023-outbound-internet-nat-gateway-for-splunk-subnets-public-ip-on-gw-01)):
+| Subnet | Outbound via |
+|---|---|
+| `snet-mgmt`, `snet-idx`, `snet-search`, `snet-ingest` (+ `snet-endpoints` if used) | One **NAT gateway** (+ its public IP) |
+| `snet-access` (`gw-01`) | `gw-01`'s own **Standard static public IP**; **no NAT gateway** on this subnet (it would override the VM's IP) |
 
-TODO (phase 1): verify current pricing, then decide and record an ADR.
+- `nsg-access`: no inbound from the internet (UDP 41641 optional, decided at the `gw-01` build). SSH only via the tailnet.
+- Don't add 0.0.0.0/0 UDRs to the Splunk subnets: a route to an appliance overrides the NAT gateway.
+- TODO (phase 1): NAT gateway SKU (Standard vs StandardV2) and regional support, verified before creation.
 
 ## DNS (open decision, Phase 1)
 - **Azure Private DNS zone with auto-registration:**

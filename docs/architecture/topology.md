@@ -1,8 +1,8 @@
 # Topology
 
 Final target topology (after Phase 5), with the phase in which each node appears. The build is phased
-([ADR-009](../decisions.md#adr-009-phased-build-simplest-first)). Names and IPs are **Proposed**
-([ADR-022](../decisions.md#adr-022-naming-tagging-address-plan-and-admin-user)).
+([ADR-009](../decisions.md#adr-009-phased-build-simplest-first)). Names and IPs:
+[ADR-022](../decisions.md#adr-022-naming-tagging-address-plan-and-admin-user) (Accepted).
 
 ## Roles
 | Node | Role(s) | Subnet | Phase | Decision |

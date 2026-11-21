@@ -14,6 +14,7 @@ Problems we hit, why they happened, how we fixed them, and what to remember. New
 | [ISS-007](#iss-007-portal-still-showed-vmsrgs-after-cleanup) | 2026-11-20/21 | 0 | Azure portal | Portal still showed VMs/RGs after cleanup | Resolved |
 | [ISS-008](#iss-008-claude-code-allow-rules-let-bash-read-secrets-and-write-files) | 2026-11-21 | 0 | Claude Code permissions | Allow rules let Bash read secrets and write files | Superseded by ISS-009 |
 | [ISS-009](#iss-009-denylist-patches-were-still-bypassable) | 2026-11-21 | 0 | Claude Code permissions | Denylist patches were still bypassable | Resolved |
+| [ISS-010](#iss-010-tag-key-saved-with-a-trailing-space) | 2026-11-21 | 1 | Azure portal (Tags) | Tag key saved with a trailing space (`"owner "`) | Resolved |
 
 > Dates: these seven came up during the 2026-11-20/21 planning sessions; exact day per issue was not recorded.
 
@@ -280,3 +281,41 @@ with deny patterns. A denylist of command strings can't enumerate every flag, ab
 - Claude Code permissions: <https://code.claude.com/docs/en/permissions>
 - gitcli, "Abbreviating long options" (read locally with `git help cli`, git 2.43): many commands accept a unique
   prefix of a long option. Online: <https://git-scm.com/docs/gitcli> (URL to verify)
+
+---
+
+## ISS-010: Tag key saved with a trailing space
+
+- **Date:** 2026-11-21 · **Phase:** 1 · **Component:** Azure portal (Tags) · **Status:** Resolved
+
+### Symptom
+The portal showed `owner : samir` on `rg-splunklab-gwc` and `vnet-splunklab-gwc`, but the CLI showed a different key:
+```
+$ az group show -n rg-splunklab-gwc --subscription "Samir" --query "tags" -o json
+{ ..., "owner ": "samir", ... }
+```
+No error anywhere: the trailing space is invisible in the portal.
+
+### Environment
+Azure portal (Create resource group › Tags; Create virtual network › Tags), az CLI in WSL.
+
+### Root cause
+Suspected: a trailing space was typed into the tag name on the RG's Tags tab. The VNet wizard's tag-name dropdown
+**suggests tag names that already exist in the subscription**, so picking `owner ` there copied the mistake to the VNet.
+(Not observed at the moment of input, hence "suspected".)
+
+### Fix
+For each resource: Portal › <resource> › Tags › delete the `owner` row › add `owner` (typed by hand, no suggestion)
+= `samir` › Apply.
+
+### Verification
+- `az group show … --query tags` and `az network vnet show … --query tags` show the key `"owner"`.
+- `az tag list --subscription "Samir"` lists only `owner` (count 2), no `"owner "` left, so the portal won't suggest it again.
+
+### Lesson
+- After every portal create, **verify tags with the CLI**: the portal hides whitespace.
+- Type tag names instead of picking suggestions; one bad key spreads through the suggestion list.
+- Phase 6: tags defined once in Terraform remove this class of error.
+
+### Sources
+- Azure tags: <https://learn.microsoft.com/en-us/azure/azure-resource-manager/management/tag-resources> (URL to verify)

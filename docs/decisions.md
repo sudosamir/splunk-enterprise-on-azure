@@ -27,7 +27,8 @@ Source URLs were opened and checked on 2026-11-21 unless marked otherwise.
 | [ADR-019](#adr-019-repository-private-now-public-later) | Repository: private now, public later | 2026-11-20 | Accepted | 0 |
 | [ADR-020](#adr-020-documentation-and-memory-system) | Documentation and memory system | 2026-11-21 | Accepted | 0 |
 | [ADR-021](#adr-021-learning-approach) | Learning approach | 2026-11-20 | Accepted | 0 |
-| [ADR-022](#adr-022-naming-tagging-address-plan-and-admin-user) | Naming, tagging, address plan and admin user | 2026-11-21 | **Proposed** | 1 |
+| [ADR-022](#adr-022-naming-tagging-address-plan-and-admin-user) | Naming, tagging, address plan and admin user | 2026-11-21 | Accepted | 1 |
+| [ADR-023](#adr-023-outbound-internet-nat-gateway-for-splunk-subnets-public-ip-on-gw-01) | Outbound internet: NAT gateway for Splunk subnets, public IP on gw-01 | 2026-11-21 | Accepted | 1 |
 
 ---
 
@@ -363,7 +364,7 @@ The lab should show realistic segmentation without overengineering. Azure NSGs h
 
 ### Decision
 **B.** One VNet `10.10.0.0/16`, **one subnet per tier**, **one NSG per subnet** with **explicit allow rules plus an explicit
-deny** for intra-VNet traffic. Static private IPs for every Splunk node. Address plan and names: ADR-022 (Proposed).
+deny** for intra-VNet traffic. Static private IPs for every Splunk node. Address plan and names: ADR-022.
 
 ### Consequences
 - Segmentation only becomes real with explicit deny rules above the default AllowVNetInBound (65000).
@@ -759,7 +760,7 @@ The goal is deep understanding of Splunk administration (and Azure basics), with
 
 ## ADR-022: Naming, tagging, address plan and admin user
 
-- **Date:** 2026-11-21 · **Status:** **Proposed** (confirm before the first Phase 1 resource) · **Phase:** 1
+- **Date:** 2026-11-21 · **Status:** Accepted (confirmed by Samir 2026-11-21) · **Phase:** 1
 
 ### Context
 Names, tags and IPs are hard to change after resources exist. Microsoft's Cloud Adoption Framework (CAF) publishes
@@ -772,20 +773,22 @@ private DNS zones have no abbreviation (use the DNS domain name).
 | A: CAF-style names, one RG, tags on everything, static IPs per tier plan | Readable; one lifecycle (delete one RG = clean slate) | Long-ish names |
 | B: Ad-hoc names | Faster | Confusing later; harder Terraform mapping |
 
-### Decision (proposed)
+### Decision
 - **Resource group:** `rg-splunklab-gwc` (one RG: same lifecycle for everything).
 - **Network:** VNet `vnet-splunklab-gwc`; subnets `snet-<tier>`; NSGs `nsg-<tier>`.
+- **Outbound (ADR-023):** NAT gateway `ng-splunklab-gwc` with public IP `pip-ng-splunklab-gwc`; `gw-01`'s public IP `pip-gw-01`.
 - **VMs:** hostname = Azure VM name: `splk-mgmt-01/02`, `splk-idx-01..03`, `splk-sh-01..03`, `splk-hf-01`, `gw-01`
   (Phase 2 standalone: `splk-sa-01` if throwaway).
 - **Tags on every resource:** `owner=samir`, `project=splunk-lab`, `env=lab`, `role=<role>` (Azure policy adds `created-on`).
-- **Address plan:** see [`architecture/network.md`](architecture/network.md#address-plan-proposed).
+  For non-VM resources (clarified 2026-11-21): `role=shared` for the RG, `role=network` for VNet, NSGs, NAT gateway and its IP.
+- **Address plan:** see [`architecture/network.md`](architecture/network.md#address-plan).
 - **Linux admin user:** `labadmin`, SSH key auth only (`~/.ssh/splunk-lab`). Splunk runs as a dedicated `splunk` user.
   Since 9.1 the UF installs as `splunkfwd` on Linux (when systemd ≥ 219).
 - **DNS names:** decided with the DNS ADR in Phase 1. Avoid `.local`.
 
 ### Consequences
 - Scripts select VMs by tag `project=splunk-lab`.
-- Once confirmed, set Status to Accepted and record the date.
+- Accepted 2026-11-21, including the outbound resource names added for ADR-023.
 
 ### Sources
 - CAF resource abbreviations: <https://learn.microsoft.com/en-us/azure/cloud-adoption-framework/ready/azure-best-practices/resource-abbreviations>
@@ -793,3 +796,77 @@ private DNS zones have no abbreviation (use the DNS domain name).
 
 ### Related
 - ADR-010, ADR-011, ADR-012
+
+---
+
+## ADR-023: Outbound internet: NAT gateway for Splunk subnets, public IP on gw-01
+
+- **Date:** 2026-11-21 · **Status:** Accepted · **Phase:** 1
+
+### Context
+- Since the portal switched to API versions released after 2026-03-31, new VNets have **private subnets**
+  (`defaultOutboundAccess = false`). VMs have no internet until an explicit method is added.
+- Every VM needs outbound (`dnf`, Splunk downloads). `gw-01` needs it for Tailscale (TCP 443, UDP 3478);
+  without it there is no access to the lab at all ([ADR-012](#adr-012-remote-access-tailscale-subnet-router-no-public-ips-on-splunk-nodes)).
+- ADR-012: no public IPs on Splunk nodes.
+- Prices (Azure Retail Prices API, checked 2026-11-21, before data charges):
+  - NAT gateway: $0.045/h + $0.045/GB processed (listed under region "Global"); StandardV2 costs the same.
+  - Standard static public IPv4 (germanywestcentral): $0.005/h.
+  - Both bill **while they exist**, even when every VM is deallocated. A NAT gateway needs its own public IP.
+- Tailscale: a NAT gateway is a hard NAT (relayed DERP connections). Tailscale's Azure reference architecture puts
+  subnet routers in public subnets with a public IP.
+- Cost is not a constraint here (Samir, 2026-11-21): prefer the vendor-recommended, reliable option.
+
+### Options considered
+| Option | Pros | Cons |
+|---|---|---|
+| A: NAT gateway on all subnets, including `snet-access` | Managed, Microsoft-recommended; zero public IPs on VMs | Tailscale relayed via DERP (subnet routers suffer most); ~$36.50/month |
+| B: Public IP on `gw-01`; `gw-01` as NAT for all subnets (UDR 0.0.0.0/0, IP forwarding, masquerade) | ~$3.65/month; direct Tailscale; routing practice | Home-made NAT: all outbound depends on one small VM we maintain |
+| C: NAT gateway for the Splunk subnets + Standard public IP on `gw-01` (no NAT gateway on `snet-access`) | Follows both Microsoft and Tailscale guidance; Splunk outbound independent of `gw-01`; direct Tailscale | ~$40.15/month, 24/7; one public IP on a VM (strict NSG needed) |
+| D: Standard load balancer outbound rules | Documented method | Overkill for a lab |
+
+### Decision
+**C.**
+- One NAT gateway (+ its public IP) associated with `snet-mgmt`, `snet-idx`, `snet-search`, `snet-ingest`
+  (and `snet-endpoints` if used). Names per [ADR-022](#adr-022-naming-tagging-address-plan-and-admin-user).
+- `gw-01` gets a Standard static public IP. `snet-access` has **no** NAT gateway.
+- `nsg-access`: no inbound from the internet except, optionally, UDP 41641 (Tailscale direct connections;
+  decide at the `gw-01` build). SSH only through the tailnet.
+
+### Consequences
+- Fixed cost ~$40/month while these resources exist (+ $0.045/GB through the NAT gateway, small at lab volumes).
+  The budget alert must account for it. For long breaks, the NAT gateway and IPs can be deleted.
+- Precedence to remember: a NAT gateway overrides a VM's own public IP, and a 0.0.0.0/0 UDR to an appliance
+  overrides a NAT gateway. Keep `snet-access` free of a NAT gateway, and don't add 0.0.0.0/0 UDRs to Splunk subnets.
+  (A 100.64.0.0/10 UDR for the SNAT question in ADR-012 is unaffected.)
+- Subnets stay private (default). Attach the NAT gateway before the first VM in a subnet. Changing a subnet's
+  private setting only reaches existing VMs after deallocation.
+- `gw-01` remains the single point of failure for **access** (ADR-012), but not for Splunk outbound.
+- TODO (phase 1): choose the NAT gateway SKU (Standard vs StandardV2: StandardV2 needs StandardV2 public IPs, no
+  in-place upgrade); verify regional support before creating it.
+- Terraform (Phase 6): set `defaultOutboundAccess` explicitly ([ADR-010](#adr-010-infrastructure-method-portal-first-then-terraform)).
+
+### Sources (verified 2026-11-21)
+- Default outbound access: <https://learn.microsoft.com/en-us/azure/virtual-network/ip-services/default-outbound-access>
+- NAT gateway overview: <https://learn.microsoft.com/en-us/azure/nat-gateway/nat-overview>
+- VNet traffic routing (UDRs, IP forwarding): <https://learn.microsoft.com/en-us/azure/virtual-network/virtual-networks-udr-overview>
+- NAT gateway pricing: <https://azure.microsoft.com/en-us/pricing/details/azure-nat-gateway/>
+- IP address pricing: <https://azure.microsoft.com/en-us/pricing/details/ip-addresses/>
+- Azure Retail Prices API (public, no login), queries used:
+  ```bash
+  # laptop (WSL): NAT gateway prices (listed under armRegionName "Global")
+  curl -sG https://prices.azure.com/api/retail/prices \
+    --data-urlencode "\$filter=contains(productName, 'NAT Gateway')" \
+    | jq -r '.Items[]|[.armRegionName,.skuName,.meterName,.unitOfMeasure,.retailPrice]|@tsv'
+  # laptop (WSL): public IP prices in Germany West Central
+  curl -sG https://prices.azure.com/api/retail/prices \
+    --data-urlencode "\$filter=armRegionName eq 'germanywestcentral' and serviceName eq 'Virtual Network' and contains(productName, 'IP Addresses')" \
+    | jq -r '.Items[]|[.skuName,.meterName,.type,.retailPrice]|@tsv'
+  ```
+- Tailscale Azure reference architecture: <https://tailscale.com/docs/reference/reference-architectures/azure>
+- Tailscale connection types: <https://tailscale.com/kb/1257/connection-types>
+- Tailscale firewall ports: <https://tailscale.com/kb/1082/firewall-ports>
+- Tailscale hard NAT issues: <https://tailscale.com/docs/reference/troubleshooting/network-configuration/hard-nat-issues>
+
+### Related
+- ADRs: ADR-010, ADR-011, ADR-012, ADR-018, ADR-022

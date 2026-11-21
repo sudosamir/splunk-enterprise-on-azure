@@ -13,7 +13,9 @@ Status: **Draft** (not yet reviewed) · **Reviewed** (Samir confirmed).
 ## Azure (`notes/azure/`)
 | Topic | File | Status | Last verified |
 |---|---|---|---|
-| *(none yet; Phase 1: vnet-subnets-nsg, outbound-access, quotas-billing, …)* | | | |
+| Outbound access and private subnets | [`azure/outbound-and-private-subnets.md`](azure/outbound-and-private-subnets.md) | Draft | 2026-11-21 |
+| Cost and budgets | [`azure/cost-and-budgets.md`](azure/cost-and-budgets.md) | Draft | 2026-11-21 |
+| *(planned, Phase 1: vnet-subnets-nsg, …)* | | | |
 
 ## Linux (`notes/linux/`)
 | Topic | File | Status | Last verified |
