@@ -12,7 +12,8 @@ Problems we hit, why they happened, how we fixed them, and what to remember. New
 | [ISS-005](#iss-005-new-quota-request-button-greyed-out) | 2026-11-20/21 | 0 | Azure portal | "New Quota Request" button greyed out | Resolved |
 | [ISS-006](#iss-006-az-vm-delete---ids-expected-at-least-one-argument) | 2026-11-20/21 | 0 | az CLI | `az vm delete --ids` expected at least one argument | Not a bug |
 | [ISS-007](#iss-007-portal-still-showed-vmsrgs-after-cleanup) | 2026-11-20/21 | 0 | Azure portal | Portal still showed VMs/RGs after cleanup | Resolved |
-| [ISS-008](#iss-008-claude-code-allow-rules-let-bash-read-secrets-and-write-files) | 2026-11-21 | 0 | Claude Code permissions | Allow rules let Bash read secrets and write files | Resolved |
+| [ISS-008](#iss-008-claude-code-allow-rules-let-bash-read-secrets-and-write-files) | 2026-11-21 | 0 | Claude Code permissions | Allow rules let Bash read secrets and write files | Superseded by ISS-009 |
+| [ISS-009](#iss-009-denylist-patches-were-still-bypassable) | 2026-11-21 | 0 | Claude Code permissions | Denylist patches were still bypassable | Resolved |
 
 > Dates: these seven came up during the 2026-11-20/21 planning sessions; exact day per issue was not recorded.
 
@@ -197,7 +198,7 @@ default portal views.
 
 ## ISS-008: Claude Code allow rules let Bash read secrets and write files
 
-- **Date:** 2026-11-21 · **Phase:** 0 · **Component:** Claude Code permissions (`.claude/settings.json`) · **Status:** Resolved
+- **Date:** 2026-11-21 · **Phase:** 0 · **Component:** Claude Code permissions (`.claude/settings.json`) · **Status:** Superseded by ISS-009 (this fix was incomplete)
 
 ### Symptom
 An automated security review of the first commit flagged two problems:
@@ -236,3 +237,46 @@ In `.claude/settings.json`:
 ### Sources
 - Claude Code permissions (what Read/Edit rules cover; wildcard patterns): <https://code.claude.com/docs/en/permissions>
 - Claude Code sandboxing: <https://code.claude.com/docs/en/sandboxing>
+
+---
+
+## ISS-009: Denylist patches were still bypassable
+
+- **Date:** 2026-11-21 · **Phase:** 0 · **Component:** Claude Code permissions (`.claude/settings.json`) · **Status:** Resolved
+
+### Symptom
+The automated security review of the ISS-008 fix found three more bypasses:
+1. `gh auth status --show-token` (or `-t`) prints the GitHub token, and `Bash(gh auth status *)` allowed it.
+2. **Many git commands accept unambiguous abbreviations of long options**, so a deny on `--output` might be bypassed
+   with `--out=<file>`. Tested on git 2.43: `git status --shor` was accepted; `git diff --sta` and `git log --onel`
+   were rejected. Behavior varies by command and version, so string denies on option names are fragile either way.
+3. Not every `Read()` deny had a Bash twin. For example, `jq . <file>.pem` was still auto-allowed.
+
+### Root cause
+The ISS-008 fix kept **broad allow rules** (`git diff *`, `cat *`, `jq *`, …) and tried to subtract the dangerous cases
+with deny patterns. A denylist of command strings can't enumerate every flag, abbreviation, path spelling or program.
+
+### Fix
+- **Allow list narrowed to exact forms:**
+  - git status/diff/log/show only in fixed safe forms (e.g. `git diff --stat`, `git log --oneline -10`)
+  - `gh auth status` without flags
+  - `cat`, `head`, `tail` and `jq` removed from allow (Claude uses its Read/Glob/Grep tools, which honor deny rules)
+  - everything else prompts
+- **Denies kept as defense in depth:**
+  - a Bash twin for every `Read()` deny path
+  - abbreviation-aware git denies (`--out*`, `--no-i*`, `--ext*`)
+  - `gh auth status -*`, `gh *show-token*`, `az *--debug*`
+
+### Verification
+`jq` validates the file. The leak check is clean. Restart Claude Code, then check `/permissions`.
+
+### Lesson
+- **Prefer narrow, exact allow rules over broad allows patched with denies.** A human prompt is a better control than an
+  incomplete denylist.
+- Don't click "always allow" for broad patterns.
+- An OS-level sandbox remains the only hard boundary (optional, Phase 6).
+
+### Sources
+- Claude Code permissions: <https://code.claude.com/docs/en/permissions>
+- gitcli, "Abbreviating long options" (read locally with `git help cli`, git 2.43): many commands accept a unique
+  prefix of a long option. Online: <https://git-scm.com/docs/gitcli> (URL to verify)

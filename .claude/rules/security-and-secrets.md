@@ -37,18 +37,24 @@ In config examples use placeholders: `pass4SymmKey = <pass4SymmKey>`, `$SPLUNK_A
 
 ## Claude Code permissions model (`.claude/settings.json`)
 - Order is **deny → ask → allow**, and the first match wins: a matching ask rule beats any allow rule.
-- **allow:** read-only git/az/gh and file viewing.
+- **allow: narrow and exact** (ISS-008, ISS-009).
+  - Fixed git forms only, e.g. `git status`, `git diff --stat`, `git log --oneline -10` (plus `git ls-files`/`check-ignore`).
+  - Read-only `az … list/show`, `gh auth status` (no flags), `gh repo view`, `ls`, `wc`, the leak check.
+  - **Everything else prompts: your prompt is the real control.**
+  - File reading/searching goes through Claude's Read/Glob/Grep tools, which honor the deny rules. Bash `cat/head/tail/grep/jq` prompt.
 - **ask:** anything that creates cost, changes state, deletes, commits, pushes, connects to hosts or installs packages.
   The ask list stays in force even if a broader allow rule is added to `settings.local.json` later.
-- **deny:**
-  - reading/editing `secrets/**`, license files, `user-seed.conf`, `splunk.secret`, keys, `.env*`, Terraform state,
-    `~/.ssh/`, `~/.azure/`, `~/.config/gh/`, `~/.git-credentials`, `~/.claude/.credentials.json`
-  - **any Bash command that mentions** those secret paths (e.g. `*secrets/*`, `*.ssh/*`): `Read()` denies only cover
-    `cat/head/tail/sed/tee`, not `grep -r`, `jq` or git (ISS-008)
-  - token printers (`gh auth token`, `az account get-access-token`); git `--output`, `--no-index`, `--ext-diff`
+- **deny** (best effort; string matching can never be complete):
+  - `Read()`/`Edit()` of:
+    - `secrets/**`, license files, `user-seed.conf`, `splunk.secret`, keys, `.env*`, Terraform state
+    - `~/.ssh/`, `~/.azure/`, `~/.config/gh/`, `~/.git-credentials`, `~/.claude/.credentials.json`
+  - a Bash twin for each of those paths (any command mentioning them)
+  - token printers: `gh auth token`, `gh auth status -…`, `az account get-access-token`, `az … --debug`
+  - git `--out…`, `--no-i…`, `--ext…` (many git commands accept abbreviated long options)
   - `rm -rf`, force-push, `gh repo delete`
 - Consequence: Claude can't run `ssh -i ~/.ssh/...`. Use `~/.ssh/config` `Host` entries with `IdentityFile` so the
-  command is just `ssh <host>`. Use Claude's Grep tool instead of `grep` (Bash `grep` now prompts).
+  command is just `ssh <host>`.
+- **Never "always allow" a broad pattern** (e.g. `Bash(git diff *)`, `Bash(cat *)`) from a prompt: that would reopen these gaps.
 - Permission patterns are **guardrails, not a security boundary**. Options, variables and scripts can get around them (per
   Claude Code docs). The real protection is the combination of gitignore, deny rules, the pre-commit check and review.
 - Docs: <https://code.claude.com/docs/en/permissions>
