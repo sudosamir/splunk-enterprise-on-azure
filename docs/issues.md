@@ -16,6 +16,9 @@ Problems we hit, why they happened, how we fixed them, and what to remember. New
 | [ISS-009](#iss-009-denylist-patches-were-still-bypassable) | 2026-11-21 | 0 | Claude Code permissions | Denylist patches were still bypassable | Resolved |
 | [ISS-010](#iss-010-tag-key-saved-with-a-trailing-space) | 2026-11-21 | 1 | Azure portal (Tags) | Tag key saved with a trailing space (`"owner "`) | Resolved |
 | [ISS-011](#iss-011-leak-check-flagged-prose-as-a-secret-assignment) | 2026-11-21 | 1 | Leak check | Prose flagged as a secret assignment | Resolved |
+| [ISS-012](#iss-012-b-series-v1-sizes-notavailableforsubscription-despite-bs-quota-10) | 2026-11-22 | 1 | Azure VM sizes / quota | B-series v1 `NotAvailableForSubscription` despite BS quota 10 | Resolved |
+| [ISS-013](#iss-013-jmespath-has-no-to_lower-in-az---query) | 2026-11-22 | 1 | az CLI | JMESPath has no `to_lower()` in `--query` | Resolved |
+| [ISS-014](#iss-014-az-consumption-usage-list-returns-no-cost-data) | 2026-11-22 | 1 | az CLI (Cost Management) | `az consumption usage list` returns no cost data | Workaround |
 
 > Dates: these seven came up during the 2026-11-20/21 planning sessions; exact day per issue was not recorded.
 
@@ -101,8 +104,8 @@ Software Foundation), or narrow the CLI query with `--publisher` (and `--offer`/
 
 ### Lesson
 Avoid `--all` on Marketplace image listing; narrow by publisher first.
-TODO (phase 1): record the exact publisher/offer/SKU URN of the official Rocky 9 image (Gen2) in
-[`infra/azure/portal-build-log.md`](../infra/azure/portal-build-log.md).
+Done 2026-11-22: walked `list-publishers` → `list-offers` → `list-skus` per publisher (fast). URN:
+`resf:rockylinux-x86_64:9-base` (Gen2), see [ADR-025](decisions.md#adr-025-rocky-linux-9-image-resf-9-base-gen2).
 
 ---
 
@@ -359,3 +362,148 @@ The check was not weakened.
 
 ### Sources
 - `scripts/check-public-safe.sh` (pattern `re_secret_assign`)
+
+---
+
+## ISS-012: B-series v1 sizes NotAvailableForSubscription despite BS quota 10
+
+- **Date:** 2026-11-22 · **Phase:** 1 · **Component:** Azure VM sizes / quota · **Status:** Resolved (plan changed: ADR-026)
+
+### Symptom
+```
+$ az vm list-skus -l germanywestcentral --resource-type virtualMachines --all --subscription "Samir" --query "<allowed sizes>" -o table
+Size              Family               Zones    Restrictions
+----------------  -------------------  -------  ----------------------------------------------------------------------
+Standard_B1ls     standardBSFamily     2,1,3    Location:NotAvailableForSubscription; Zone:NotAvailableForSubscription
+Standard_B1ms     standardBSFamily     2,1,3    Location:NotAvailableForSubscription; Zone:NotAvailableForSubscription
+Standard_B1s      standardBSFamily     2,1,3    Location:NotAvailableForSubscription; Zone:NotAvailableForSubscription
+Standard_B2ms     standardBSFamily     2,1,3    Location:NotAvailableForSubscription; Zone:NotAvailableForSubscription
+Standard_B2s      standardBSFamily     2,1,3    Location:NotAvailableForSubscription; Zone:NotAvailableForSubscription
+Standard_D2s_v3   standardDSv3Family   2,1,3
+Standard_D2s_v6   StandardDsv6Family   1,2,3
+Standard_D2s_v7   StandardDsv7Family   1
+```
+At the same time `az vm list-usage` showed `Standard BS Family vCPUs  0  10`.
+
+### Environment
+Laptop (WSL), az CLI 2.86.0, Germany West Central, subscription "Samir". Found during the `gw-01` size decision,
+before any VM existed ([ADR-018](decisions.md#adr-018-vm-sizing-per-role) planned B1s for `gw-01` and B2ms for
+`mgmt-01/02`, `hf-01`).
+
+### Root cause
+B-series v1 is End of Life (retiring 2028-11-15) and capacity-restricted since July 2026. Microsoft: *"Quota is an
+approved limit; it isn't a capacity reservation or guarantee."* Suspected link: the docs never use the string
+`NotAvailableForSubscription`, so tying it to the capacity restriction is an inference. It is consistent with the
+restriction, although the docs say subscriptions with approved quota can still deploy.
+
+### Fix
+No workaround: the size plan changed. [ADR-026](decisions.md#adr-026-vm-sizes-current-generation-only): current
+generation only (v6/v7); `gw-01` = D2s_v6; ADR-018 superseded. Dsv3 (the old fallback) is End of Life and
+capacity-restricted too.
+
+Check to run before planning any size:
+```
+# laptop (WSL)
+az vm list-skus -l germanywestcentral --resource-type virtualMachines --all --subscription "Samir" \
+  --query "[?name=='Standard_D2s_v6'].{size:name, restrictions:join('; ', restrictions[].reasonCode)}" -o table
+```
+
+### Verification
+The same query shows no restrictions for D2s_v3, D2s_v6 and D2s_v7. Final proof is the `gw-01` deployment.
+
+### Lesson
+Quota is not capacity. Before planning a size, check `az vm list-skus --all` for restrictions and the retirements
+page for its lifecycle.
+
+### Sources
+- Retirements and capacity restrictions: <https://learn.microsoft.com/en-us/azure/virtual-machines/sizes/lifecycle/retirements-and-capacity-restrictions> (verified 2026-11-22)
+- B-series v1: <https://learn.microsoft.com/en-us/azure/virtual-machines/sizes/general-purpose/bv1-series> (verified 2026-11-21)
+
+---
+
+## ISS-013: JMESPath has no to_lower() in az --query
+
+- **Date:** 2026-11-22 · **Phase:** 1 · **Component:** az CLI · **Status:** Resolved
+
+### Symptom
+```
+$ az vm image list-publishers -l germanywestcentral --subscription "Samir" \
+    --query "[?contains(to_lower(name),'rocky') || contains(to_lower(name),'resf') || contains(to_lower(name),'ciq')].name" -o tsv
+ERROR: Invalid jmespath query supplied for `--query`: Unknown function: to_lower()
+To learn more about --query, please visit: 'https://learn.microsoft.com/cli/azure/query-azure-cli'
+```
+
+### Environment
+Laptop (WSL), az CLI 2.86.0. Claude wrote the query.
+
+### Root cause
+`--query` uses JMESPath. Its built-in functions (`contains`, `starts_with`, `join`, `length`, `sort_by`, …) include
+no case conversion.
+
+### Fix
+```
+# laptop (WSL)
+az vm image list-publishers -l germanywestcentral --subscription "Samir" --query "[].name" -o tsv | grep -i -E 'rocky|resf|ciq'
+```
+
+### Verification
+Returned `resf`, `ciq` and the legacy RESF publisher ID.
+
+### Lesson
+JMESPath has no lower/upper functions. Filter case-insensitively with `grep -i` after `-o tsv`, or match exact case.
+
+### Sources
+- Azure CLI `--query`: <https://learn.microsoft.com/cli/azure/query-azure-cli> (URL to verify)
+- JMESPath built-in functions: <https://jmespath.org/specification.html#built-in-functions> (URL to verify)
+
+---
+
+## ISS-014: az consumption usage list returns no cost data
+
+- **Date:** 2026-11-22 · **Phase:** 1 · **Component:** az CLI (Cost Management) · **Status:** Workaround
+
+### Symptom
+```
+$ az consumption usage list --start-date 2026-11-01 --end-date 2026-11-22 --subscription "Samir" -o json
+# output summarized by a local script that counts fields without printing IDs:
+fields: billableQuantity, consumedService, costCenter, id, instanceName, invoiceId, meterDetails, meterId, name,
+        pretaxCost, product, subscriptionGuid, subscriptionName, tags, type, usageEnd, usageQuantity, usageStart
+sample pretaxCost/usageQuantity/billableQuantity: None None None
+records: 105  without a cost value: 105  currency:
+TOTAL month-to-date: 0.00
+```
+`usageStart` was empty too. The same day, the portal's Cost analysis showed **€13.18** month-to-date for the same
+subscription.
+
+### Environment
+Laptop (WSL), az CLI 2.86.0. Subscription plan: *Azure Plan*, where Cost Management works in the portal
+([azure-environment.md](azure-environment.md)).
+
+### Root cause
+Suspected, not verified: `az consumption usage list` prints the legacy usage-record fields (`pretaxCost`,
+`usageStart`, `usageQuantity`). An Azure Plan subscription (Microsoft Customer Agreement) returns "modern" usage
+records with other field names (e.g. `costInBillingCurrency`, `date`, `quantity`), so the legacy fields come out
+empty. The raw API response was not inspected.
+
+### Fix
+```
+# Workaround (portal): Subscriptions › Samir › Cost Management › Cost analysis
+#   scope must say "Samir"; View: AccumulatedCosts; range: this month
+# "Is anything billing right now?": check the inventory, which has no lag (laptop, WSL, read-only)
+az resource list --subscription "Samir" -o table
+```
+TODO (phase 1): when writing `scripts/lab-status.sh`, either test the Cost Management Query API (`az rest` POST to
+`Microsoft.CostManagement/query`; a new command, so Samir's OK first) or leave costs out and print the portal path.
+
+### Verification
+Portal Cost analysis, 2026-11-22: €13.18 month-to-date, all from two pre-lab resource groups deleted on 2026-11-21;
+`rg-splunklab-gwc` €0. `az group list` and `az resource list` show only free resources (VNet, NSGs, NetworkWatcher).
+
+### Lesson
+Empty cost fields from the CLI don't mean €0. Read costs in the portal; answer "is anything billing now?" from the
+resource inventory.
+
+### Sources
+- `az consumption usage`: <https://learn.microsoft.com/en-us/cli/azure/consumption/usage> (URL to verify)
+- Usage details best practices (legacy vs modern records): <https://learn.microsoft.com/en-us/azure/cost-management-billing/automate/usage-details-best-practices> (URL to verify)
+- Cost Management Query API: <https://learn.microsoft.com/en-us/rest/api/cost-management/query/usage> (URL to verify)

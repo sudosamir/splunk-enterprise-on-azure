@@ -51,8 +51,9 @@ Decided in [ADR-024](../decisions.md#adr-024-nsg-baseline-and-gw-01-inbound-acce
   subnet (e.g. `idx` ↔ `idx` replication in Phase 4) need their own allow.
 - Priority bands: **100–199** admin access from `gw-01` · **200–3999** Splunk flows, added per phase in steps of 10 ·
   **4000** deny.
-- Tailscale SNAT: laptop → Splunk node arrives from **10.10.5.10**, so admin rules use that source. If SNAT is turned
-  off (open question 1 below), these rules must change.
+- Tailscale SNAT: laptop → Splunk node arrives from **10.10.5.10**, so admin rules use that source. SNAT stays on
+  ([ADR-028](../decisions.md#adr-028-tailscale-subnet-router-keeps-snat-on-revisit-in-phase-3)); if it is ever turned
+  off (Phase 3 revisit), these rules must change.
 - NSGs are stateful (replies to an allowed flow pass). Inbound rules see traffic **after** a public IP is translated to
   the private IP, so the `nsg-access` rule targets 10.10.5.10, not the public IP.
 - Outbound: Azure defaults only, no custom rules (revisit in Phase 6 hardening).
@@ -88,24 +89,34 @@ Sources (verified 2026-11-21):
 - VNet FAQ (reserved IPs): <https://learn.microsoft.com/en-us/azure/virtual-network/virtual-networks-faq>
 
 ## Tailscale design
-- `gw-01` runs Tailscale as a **subnet router** advertising `10.10.0.0/16`. The route is approved in the Tailscale admin console.
-- Linux prerequisites: `net.ipv4.ip_forward = 1` (and the IPv6 equivalent) in `/etc/sysctl.d/99-tailscale.conf`.
+- `gw-01` runs Tailscale as a **subnet router** advertising `10.10.0.0/16,168.63.129.16/32` (the /32 carries DNS
+  queries to Azure DNS, ADR-029), with `--accept-dns=false` on `gw-01` itself. The routes are approved in the
+  Tailscale admin console.
+- Linux prerequisites: `net.ipv4.ip_forward = 1` (and the IPv6 equivalent) in `/etc/sysctl.d/99-tailscale.conf`;
+  check firewalld masquerade (KB 1019). Azure NIC IP forwarding stays **off** while SNAT is on; enable it only if
+  forwarded traffic fails (ADR-028).
 - The laptop, the VMware lab hosts (or a router VM there) and the VPS join the tailnet. Splunk nodes do **not** run Tailscale (by default).
 - Only outbound connectivity is required (TCP 443, UDP 3478). Inbound UDP 41641 on `gw-01` is optional and allows
   direct (non-relayed) connections, but only with a public IP on `gw-01`. **Allowed** in `nsg-access` (ADR-024).
 - Bootstrap (ADR-024): Tailscale is installed with **Azure Run Command** (no inbound SSH). Run Command is
   non-interactive, so `tailscale up` uses a tagged, one-off, short-lived auth key (treat it as a secret and never put it in the repo).
-  Check the VM agent status is *Ready* first; fallback is the serial console.
+  Check the VM agent status is *Ready* **before** generating the auth key. Without the agent, Run Command and every
+  extension (including the portal's password/SSH-key reset, VMAccess) fail, while cloud-init still provisions the VM.
+  The serial console is a weak fallback: it needs a password user (`labadmin` is key-only) and boot diagnostics.
+  Practical fallback: delete and redeploy `gw-01` (no state yet).
 
-### Open questions (decide in Phase 1, revisit in Phase 3)
-1. **SNAT vs real source IPs.** By default *"Tailscale uses source network address translation (SNAT)"*, so traffic *"appears to come from the router itself"*.
+### SNAT, DNS path and other design points
+1. **SNAT: decided, keep it on; revisit in Phase 3** ([ADR-028](../decisions.md#adr-028-tailscale-subnet-router-keeps-snat-on-revisit-in-phase-3)).
+   By default *"Tailscale uses source network address translation (SNAT)"*, so traffic *"appears to come from the router itself"*.
    - Harmless for SSH/Web/S2S. But syslog from remote devices would arrive at the HF with source `10.10.5.10`.
-   - Options:
-     - a. keep SNAT and rely on hostnames inside syslog messages
-     - b. `--snat-subnet-routes=false` (Linux only) + an Azure route table sending 100.64.0.0/10 to `gw-01`, plus IP forwarding on
-       `gw-01`'s NIC (this Azure part is our inference, to verify)
+   - Phase 3 options:
+     - a. keep SNAT and rely on hostnames inside syslog messages, or a UF on the source host
+     - b. `--snat-subnet-routes=false` (Linux only) + an Azure route table sending 100.64.0.0/10 to `gw-01`, plus IP
+       forwarding on `gw-01`'s NIC (verified 2026-11-22: Azure's built-in route for 100.64.0.0/10 has next hop None)
      - c. Tailscale on the HF itself
-2. **Advertise 168.63.129.16/32 and split DNS** (`internal.cloudapp.net`) as Tailscale's Azure guide does? Depends on the DNS decision.
+2. **DNS for tailnet clients: decided** ([ADR-029](../decisions.md#adr-029-dns-azure-private-dns-zone-splunklabinternal-with-autoregistration)):
+   advertise 168.63.129.16/32 and set split DNS `splunklab.internal` → 168.63.129.16. Tailscale documents this path
+   for `internal.cloudapp.net`, not for custom private zones, so it is tested at the `gw-01` build.
 3. **Single router** = single point of failure. Acceptable for a lab; a second router (HA) is not needed.
 
 Sources:
@@ -129,11 +140,14 @@ Decision ([ADR-023](../decisions.md#adr-023-outbound-internet-nat-gateway-for-sp
 - Don't add 0.0.0.0/0 UDRs to the Splunk subnets: a route to an appliance overrides the NAT gateway.
 - TODO (phase 1): NAT gateway SKU (Standard vs StandardV2) and regional support, verified before creation.
 
-## DNS (open decision, Phase 1)
-- **Azure Private DNS zone with auto-registration:**
+## DNS (decided: ADR-029)
+- **Azure Private DNS zone `splunklab.internal`**, linked to `vnet-splunklab-gwc` with **autoregistration**
+  ([ADR-029](../decisions.md#adr-029-dns-azure-private-dns-zone-splunklabinternal-with-autoregistration)).
+  - Names: `<vm-name>.splunklab.internal`, e.g. `splk-idx-01.splunklab.internal`, `gw-01.splunklab.internal`.
   - One registration zone per VNet; VMs only, primary NIC, A records only (no PTR).
-  - Records are removed when a VM is deleted or stopped.
-  - Docs: <https://learn.microsoft.com/en-us/azure/dns/private-dns-autoregistration>
-- **`/etc/hosts`** on each node: simple, but manual and drifts.
-- Either way: **avoid `.local`**, which is reserved for mDNS.
-- TODO (phase 1): decide and record an ADR, including how tailnet clients resolve lab names.
+  - Records are removed while a VM is deallocated and come back at start; static IPs keep addresses stable.
+  - Cost: $0.50 per zone per month + $0.40 per million queries.
+- Tailnet clients: split DNS `splunklab.internal` → 168.63.129.16 through `gw-01` (see Tailscale design above).
+  Fallback if that fails: hosts entries on the laptop. A DNS Private Resolver (~$180/month) is out of scope.
+- **No `.local`** (Microsoft: *"Not all operating systems support this domain"*; it is used by mDNS).
+- Docs: <https://learn.microsoft.com/en-us/azure/dns/private-dns-autoregistration> (verified 2026-11-22)

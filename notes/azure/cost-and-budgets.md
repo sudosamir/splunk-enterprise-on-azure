@@ -1,6 +1,6 @@
 # Cost and budgets
 
-> Verified on: Azure (Germany West Central), 2026-11-21 · Status: Draft
+> Verified on: Azure (Germany West Central), 2026-11-22 · Status: Draft
 
 ## What it is
 - What keeps billing in Azure, and how a Cost Management **budget** warns you when spend runs away.
@@ -18,6 +18,16 @@ What bills when:
 | Standard static public IP | While it exists, attached or not (~$3.65/month) |
 | NAT gateway | From creation, while it exists (~$33/month + its IP + $0.045/GB) |
 | RG, VNet, subnets, NSGs, budgets | Free |
+
+Stop vs deallocate (ADR-027):
+| Action | Power state | Compute billed? |
+|---|---|---|
+| `az vm deallocate`, portal *Stop* button | Stopped (deallocated) | **No** |
+| `az vm stop`, `shutdown` inside the OS | Stopped (allocated) | **Yes** |
+| Per-VM Auto-shutdown | Docs only say "shut down" | TODO (phase 1): test on `gw-01` |
+
+Disks and public IPs bill in every state, and every state counts toward the vCPU quota. Our routine:
+`scripts/lab-stop.sh` (deallocate by tag), with Auto-shutdown as the safety net.
 
 Our budget `budget-splunklab-monthly`: subscription scope (no filter), €50/month, alerts at 50/80/100 % actual and
 100 % forecast, email only, expires 2028-10-31. Path: Subscriptions › Samir › Cost Management › Budgets.
@@ -47,8 +57,9 @@ curl -sG https://prices.azure.com/api/retail/prices \
 - The global Cost Management page may open at the **Tenant Root Group** scope. Start from the subscription instead.
 - After the budget's **expiration date**, alerts stop silently.
 - Deallocated VMs still count toward the **vCPU quota** (ISS-004).
-- Auto-shutdown: the doc doesn't say it deallocates. TODO (phase 1): test on `gw-01`, check for "Stopped (deallocated)".
 - Real example (Nov 2026 bill): two leftover public IPs from old VMs cost ~€2.19 each while they existed.
+- `az consumption usage list` returns **empty cost fields** on this subscription (ISS-014). Read costs in the portal.
+  For "is anything billing right now?", check `az resource list --subscription "Samir" -o table` (no lag).
 
 ## Verify / troubleshoot
 - Subscriptions › Samir › Overview › "Costs by resource" (which resource costs what).
@@ -64,4 +75,5 @@ curl -sG https://prices.azure.com/api/retail/prices \
 ## Related
 - [`outbound-and-private-subnets.md`](outbound-and-private-subnets.md), [`docs/azure-environment.md`](../../docs/azure-environment.md),
   [build log entry 1](../../infra/azure/portal-build-log.md)
-- ADR-004, ADR-023 · ISS-004 · SPLK-1003: none (Azure foundations)
+- [`vm-images-and-sizes.md`](vm-images-and-sizes.md)
+- ADR-004, ADR-023, ADR-027 · ISS-004, ISS-014 · SPLK-1003: none (Azure foundations)

@@ -36,19 +36,22 @@ Blueprint section numbers refer to [`exam/splk-1003-blueprint-map.md`](exam/splk
 **Goal:** a cheap, segmented, reachable network with nothing exposed publicly, built in the portal and fully documented.
 **Prerequisites:** Phase 0.
 - [x] Check Cost Management access on this subscription; create a **budget with alert** (€50/month, build log entry 1)
-- [ ] Decide the **auto-shutdown** approach (per-VM auto-shutdown schedule and/or `scripts/lab-stop.sh`)
+- [x] Decide the **auto-shutdown** approach (per-VM auto-shutdown schedule and/or `scripts/lab-stop.sh`) (ADR-027)
 - [x] Confirm naming, tagging, IP plan and admin user (ADR-022 → Accepted)
 - [x] Verify current **default outbound access** guidance on Microsoft Learn → outbound-internet ADR (ADR-023)
-- [ ] Decide **DNS approach** (Azure Private DNS auto-registration vs `/etc/hosts`; no `.local`) → ADR
+- [x] Decide **DNS approach** (Azure Private DNS auto-registration vs `/etc/hosts`; no `.local`) → ADR-029
+- [ ] Private DNS zone `splunklab.internal` + VNet link (autoregistration); tailnet split DNS tested (ADR-029)
 - [x] Resource group `rg-splunklab-gwc`
 - [x] VNet `vnet-splunklab-gwc` (10.10.0.0/16) + subnets per [`architecture/network.md`](architecture/network.md)
 - [x] One NSG per subnet with **explicit** rules; fill the NSG rule matrix in `network.md` (ADR-024, build log entry 4)
 - [ ] Outbound internet implemented as decided (ADR-023): `pip-gw-01` here; the NAT gateway comes in Phase 2
-- [ ] `gw-01`: official Rocky Linux 9 image (record URN, Gen2), size decided (B1s vs B1ls), static IP 10.10.5.10
-- [ ] Tailscale subnet router on `gw-01` advertising 10.10.0.0/16; route approved; laptop joined
-- [ ] Decide SNAT behavior of the subnet router (impact on syslog source IPs in Phase 3)
+- [x] `gw-01` image and size decided: `resf:rockylinux-x86_64:9-base` Gen2 (ADR-025), D2s_v6 (ADR-026)
+- [ ] `gw-01` built: static IP 10.10.5.10, exact image version recorded, agent *Ready*, MANA/NVMe checks (ADR-025)
+- [ ] Tailscale subnet router on `gw-01` advertising 10.10.0.0/16 + 168.63.129.16/32; routes approved; laptop joined
+- [x] Decide SNAT behavior of the subnet router: keep SNAT on, revisit in Phase 3 (ADR-028)
+- [ ] Auto-shutdown on `gw-01`; first trigger verified as `PowerState/deallocated` (ADR-027)
 - [ ] SSH to `gw-01` over the tailnet, key auth only
-- [ ] `scripts/` lab start/stop/status by tag, always `--subscription "Samir"`
+- [ ] `scripts/` lab start/stop/status by tag, always `--subscription "Samir"` (no CLI cost output yet: ISS-014)
 - [ ] Every setting logged in [`infra/azure/portal-build-log.md`](../infra/azure/portal-build-log.md); notes for VNet/NSG/Tailscale
 
 **Blueprint:** none (Azure foundations).

@@ -56,8 +56,10 @@ see ISS-002 for the CLI flag that didn't work).
 - Since July 2026 **capacity restrictions** apply: *"New subscriptions can't deploy the affected VM series"*, and
   existing subscriptions get no additional quota.
 - This policy's allowed list contains **only v1 B sizes** (no Bsv2).
-- **TODO (phase 1):** confirm this subscription can deploy B-series. The first VM (`gw-01`) is the test.
-  Fallback: D2s_v3 (DSv3 family, quota 10), see [ADR-018](decisions.md#adr-018-vm-sizing-per-role).
+- **Confirmed 2026-11-22: this subscription can't deploy B-series v1.** `az vm list-skus --all` shows every B v1
+  size as `NotAvailableForSubscription` although the BS quota is 10 ([ISS-012](issues.md#iss-012-b-series-v1-sizes-notavailableforsubscription-despite-bs-quota-10)).
+- **Dsv3 is End of Life too** (retires 2029-11-15) and capacity-restricted since July 2026, so it isn't a safe fallback.
+  Decision: current generation only (D2s_v6 / D2s_v7), see [ADR-026](decisions.md#adr-026-vm-sizes-current-generation-only).
 - Sources:
   - <https://learn.microsoft.com/en-us/azure/virtual-machines/sizes/general-purpose/bv1-series>
   - <https://learn.microsoft.com/en-us/azure/virtual-machines/sizes/lifecycle/retirements-and-capacity-restrictions>

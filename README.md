@@ -8,17 +8,17 @@ The goal is to learn Splunk platform administration properly (and pass SPLK-1003
 [Splunk Validated Architectures](https://help.splunk.com/en/data-management/splunk-validated-architectures) and
 official documentation, sized for a lab.
 
-> Status: **Phase 0: repository & documentation system.** No Azure resources yet. See [`docs/status.md`](docs/status.md).
+> Status: **Phase 1: Azure foundations** (network and NSGs built; `gw-01` next). See [`docs/status.md`](docs/status.md).
 
 ## Architecture (target)
 | Tier | Nodes | Role | Size |
 |---|---|---|---|
-| Access | `gw-01` | Tailscale subnet router (no public IPs on Splunk nodes) | B1s |
-| Management | `splk-mgmt-01` | Cluster Manager + SHC Deployer | B2ms |
-| | `splk-mgmt-02` | Deployment Server (agent management) + Monitoring Console + License Manager | B2ms |
+| Access | `gw-01` | Tailscale subnet router (no public IPs on Splunk nodes) | D2s_v6 |
+| Management | `splk-mgmt-01` | Cluster Manager + SHC Deployer | D2s_v6 / D2s_v7 |
+| | `splk-mgmt-02` | Deployment Server (agent management) + Monitoring Console + License Manager | D2s_v6 / D2s_v7 |
 | Indexing | `splk-idx-01..03` | Indexer cluster peers | D2s_v6 |
 | Search | `splk-sh-01..03` | Search head cluster members | D2s_v7 |
-| Ingest | `splk-hf-01` | Heavy forwarder (syslog, APIs, HEC) | B2ms |
+| Ingest | `splk-hf-01` | Heavy forwarder (syslog, APIs, HEC) | D2s_v6 / D2s_v7 |
 | Sources | GOAD AD lab, Linux/Windows VMs, VPS | Universal Forwarders / syslog over Tailscale | local |
 
 - **Platform:** Rocky Linux 9 in a single VNet (`10.10.0.0/16`, Germany West Central), one subnet and one NSG per tier.

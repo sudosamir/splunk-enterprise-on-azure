@@ -26,9 +26,12 @@ Planned order:
 2. ~~Resource group `rg-splunklab-gwc` (ADR-022)~~ done, see entry 2
 3. ~~VNet `vnet-splunklab-gwc` + subnets (note the *private subnet* / default outbound setting)~~ done, see entry 3
 4. ~~NSGs per subnet + rules + subnet associations~~ done, see entry 4
-5. `gw-01`: image URN (official Rocky 9, publisher `resf`, Gen2), size, NIC/static IP, public IP `pip-gw-01`
-   (ADR-023), tags, auto-shutdown
-6. NAT gateway `ng-splunklab-gwc` + `pip-ng-splunklab-gwc` on the Splunk subnets (ADR-023): just before the first
+5. Private DNS zone `splunklab.internal` + VNet link with autoregistration (ADR-029), just before `gw-01` so it
+   registers itself
+6. `gw-01`: image `resf:rockylinux-x86_64:9-base` (Gen2, ADR-025; record the exact version; Marketplace terms
+   accepted at Create), size **D2s_v6** (ADR-026), NIC/static IP 10.10.5.10, NIC NSG None, public IP `pip-gw-01`
+   (ADR-023), tags, auto-shutdown with notification (ADR-027)
+7. NAT gateway `ng-splunklab-gwc` + `pip-ng-splunklab-gwc` on the Splunk subnets (ADR-023): just before the first
    Splunk VM (Phase 2), because it bills 24/7 from creation
 
 ### 1. Budget: budget-splunklab-monthly

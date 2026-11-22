@@ -23,13 +23,18 @@ Source URLs were opened and checked on 2026-11-21 unless marked otherwise.
 | [ADR-015](#adr-015-indexing-tier-three-identical-indexer-peers) | Indexing tier: three identical indexer peers | 2026-11-20 | Accepted | 0 |
 | [ADR-016](#adr-016-ingest-tier-one-heavy-forwarder) | Ingest tier: one heavy forwarder | 2026-11-20 | Accepted | 0 |
 | [ADR-017](#adr-017-endpoints-mostly-local-vmware-and-vps) | Endpoints: mostly local VMware and VPS | 2026-11-20 | Accepted | 0 |
-| [ADR-018](#adr-018-vm-sizing-per-role) | VM sizing per role | 2026-11-20 | Accepted (B-series risk, re-validate in Phase 1) | 0 |
+| [ADR-018](#adr-018-vm-sizing-per-role) | VM sizing per role | 2026-11-20 | Superseded by ADR-026 | 0 |
 | [ADR-019](#adr-019-repository-private-now-public-later) | Repository: private now, public later | 2026-11-20 | Accepted | 0 |
 | [ADR-020](#adr-020-documentation-and-memory-system) | Documentation and memory system | 2026-11-21 | Accepted | 0 |
 | [ADR-021](#adr-021-learning-approach) | Learning approach | 2026-11-20 | Accepted | 0 |
 | [ADR-022](#adr-022-naming-tagging-address-plan-and-admin-user) | Naming, tagging, address plan and admin user | 2026-11-21 | Accepted | 1 |
 | [ADR-023](#adr-023-outbound-internet-nat-gateway-for-splunk-subnets-public-ip-on-gw-01) | Outbound internet: NAT gateway for Splunk subnets, public IP on gw-01 | 2026-11-21 | Accepted | 1 |
 | [ADR-024](#adr-024-nsg-baseline-and-gw-01-inbound-access) | NSG baseline and gw-01 inbound access | 2026-11-21 | Accepted | 1 |
+| [ADR-025](#adr-025-rocky-linux-9-image-resf-9-base-gen2) | Rocky Linux 9 image: resf 9-base (Gen2) | 2026-11-22 | Accepted | 1 |
+| [ADR-026](#adr-026-vm-sizes-current-generation-only) | VM sizes: current generation only | 2026-11-22 | Accepted | 1 |
+| [ADR-027](#adr-027-stopping-lab-vms-deallocate-script-plus-auto-shutdown-safety-net) | Stopping lab VMs: deallocate script plus auto-shutdown safety net | 2026-11-22 | Accepted | 1 |
+| [ADR-028](#adr-028-tailscale-subnet-router-keeps-snat-on-revisit-in-phase-3) | Tailscale subnet router keeps SNAT on (revisit in Phase 3) | 2026-11-22 | Accepted | 1 |
+| [ADR-029](#adr-029-dns-azure-private-dns-zone-splunklabinternal-with-autoregistration) | DNS: Azure Private DNS zone splunklab.internal with autoregistration | 2026-11-22 | Accepted | 1 |
 
 ---
 
@@ -214,8 +219,10 @@ Avoid paid third-party Rocky images.
 
 ### Consequences
 - Dsv6/Dsv7 sizes require **Generation 2** images and the **NVMe** disk controller. Microsoft's NVMe image list includes
-  Rocky Linux 9.6. TODO (phase 1): record the exact image URN (publisher/offer/SKU, Gen2) at first VM creation.
-  Fallback size: D2s_v3 (SCSI).
+  Rocky Linux 9.6. URN recorded in [ADR-025](#adr-025-rocky-linux-9-image-resf-9-base-gen2):
+  `resf:rockylinux-x86_64:9-base` (Gen2, SCSI + NVMe). D2s_v3 is no longer a fallback (ADR-026).
+- Clarified 2026-11-22: "official" means **Rocky's own build** (RESF). Microsoft's *Azure-endorsed* Rocky publisher is
+  CIQ; the CIQ images were considered in ADR-025.
 - SELinux enforcing and firewalld are on by default. Plan the Splunk ports in firewalld as well as in the NSGs.
 - Marketplace listing details (title, price, Gen2) could not be fetched automatically; confirm in the portal.
 
@@ -597,7 +604,8 @@ Optional small cloud endpoints in `snet-endpoints` (Linux B1s, Windows B2s), sub
 
 ## ADR-018: VM sizing per role
 
-- **Date:** 2026-11-20 · **Status:** Accepted, with a B-series risk to re-validate in Phase 1 · **Phase:** 0
+- **Date:** 2026-11-20 · **Status:** Superseded by ADR-026 (2026-11-22: B-series v1 is not deployable on this
+  subscription; see [ADR-026](#adr-026-vm-sizes-current-generation-only)) · **Phase:** 0
 
 ### Context
 Policy allows only `b1s, b1ms, b2s, b2ms, d2s_v3, b1ls, d2s_v5, d2as_v5, d2s_v6, d2s_v7` (max 2 vCPU / 8 GB).
@@ -974,3 +982,298 @@ private DNS zones have no abbreviation (use the DNS domain name).
 
 ### Related
 - ADRs: ADR-006, ADR-011, ADR-012, ADR-022, ADR-023
+
+---
+
+## ADR-025: Rocky Linux 9 image: resf 9-base (Gen2)
+
+- **Date:** 2026-11-22 · **Status:** Accepted · **Phase:** 1
+
+### Context
+- [ADR-006](#adr-006-os-rocky-linux-9-official-image) chose Rocky Linux 9 from publisher `resf` and left the exact
+  URN as a TODO.
+- Microsoft: *"CIQ is the endorsed distribution publisher of Rocky Linux on Azure… The RESF publishes the community
+  build independently but isn't part of the Azure endorsed distribution program."* Rocky's own docs point only to
+  `resf` (Marketplace) or its Community Gallery.
+- Publishers with Rocky images in Germany West Central (CLI, 2026-11-22): `resf`, `ciq`, and the legacy RESF
+  publisher ID that Rocky's migration guide moves away from.
+- `az vm image show` (2026-11-22): all four Rocky 9 x86_64 candidates are Gen2 (`V2`), `DiskControllerTypes: SCSI, NVMe`,
+  `TrustedLaunchSupported`, accelerated networking supported, and carry a Marketplace **plan** (terms not yet
+  accepted on this subscription).
+- Rocky's Rocky 9 build files (kiwi `cloud.xml`) add `WALinuxAgent` and `hyperv-daemons` to the Azure images and
+  `cloud-init` to all cloud images. Run Command ([ADR-024](#adr-024-nsg-baseline-and-gw-01-inbound-access)) needs the agent.
+- MANA (the v6/v7 network adapter): Microsoft's kernel table lists *"Rocky Linux 9.6 | 5.14 |
+  kernel-5.14.0-570.52.1.el9_6"*. Without the driver, *"network connectivity is provided through the hypervisor's
+  virtual switch"* (slower, still connected).
+
+### Options considered
+| Option | Version (2026-11-22) | Pros | Cons |
+|---|---|---|---|
+| **A: `resf:rockylinux-x86_64:9-base`** | 9.9.20261112 | Rocky's own build; newest; "Subscription cost: None"; agent and cloud-init in the build files | Not Azure-endorsed; the Run Command docs list Rocky under CIQ |
+| B: `resf:rockylinux-x86_64:9-lvm` | 9.9.20261112 | Same build, root on LVM | Extra layer to manage; index data goes on separate data disks anyway |
+| C: `ciq:rlc-plus:rocky9` | 9.8.20260806 | Azure-endorsed publisher; free per Microsoft's Rocky options page | Older; CIQ's build, not Rocky's; changes ADR-006 |
+| D: `ciq:rocky-community-editions:rocky-community-9` | 9.7.20251123 | CIQ-published community build | A year stale |
+
+### Decision
+**A.** All lab VMs use **`resf:rockylinux-x86_64:9-base:latest`**. Record the exact version each VM got
+(`storageProfile.imageReference.exactVersion`) in the build log.
+
+### Consequences
+- Marketplace terms (plan `9-base`, product `rockylinux-x86_64`, publisher `resf`) are accepted **once per
+  subscription**: in the portal as part of the first **Create**, or with `az vm image terms accept` for CLI/Terraform.
+  Both change state (Samir's OK first).
+- "Official" in ADR-006 means *Rocky's official build*, not Azure-endorsed (clarified there).
+- First-boot checks on `gw-01`, then on every new image version:
+  - VM agent status **Ready**; `rpm -q WALinuxAgent cloud-init azure-vm-utils`.
+  - MANA: `uname -r` at least `5.14.0-570.52.1.el9_6`; `lspci` shows Microsoft device `00ba`; `mana` module present;
+    NetworkManager leaves the VF alone (`azure-vm-utils` ≥ 0.6.0 or udev rule `10-azure-unmanaged-sriov.rules`).
+    Rocky's build files don't mention MANA, so this is a real check, not a formality.
+  - NVMe disks visible (`lsblk`).
+- `dnf update` after first boot (the image is a point-in-time build).
+- Fits Dsv6/Dsv7 (Gen2 + NVMe), see ADR-026. Rocky 10 SKUs (`10-base`) exist; ADR-006's choice of 9 stands.
+
+### Sources (verified 2026-11-22 via docs-verifier)
+- Rocky Linux options on Azure: <https://learn.microsoft.com/en-us/azure/virtual-machines/workloads/rocky-linux/rocky-linux-options>
+- Endorsed Linux distributions: <https://learn.microsoft.com/en-us/azure/virtual-machines/linux/endorsed-distros>
+- Rocky: migration to new Azure images: <https://docs.rockylinux.org/guides/cloud/migration-to-new-azure-images/>
+- Rocky 9 kiwi cloud build file: <https://git.resf.org/sig_core/rocky-kiwi-descriptions/raw/branch/r9/cloud/cloud.xml>
+- Find Marketplace images / purchase plans: <https://learn.microsoft.com/en-us/azure/virtual-machines/linux/cli-ps-findimage>
+- Generation 2 VMs: <https://learn.microsoft.com/en-us/azure/virtual-machines/generation-2>
+- NVMe supported images: <https://learn.microsoft.com/en-us/azure/virtual-machines/enable-nvme-interface>
+- Accelerated networking (MANA kernel table): <https://learn.microsoft.com/en-us/azure/virtual-network/accelerated-networking-overview>
+- MANA overview: <https://learn.microsoft.com/en-us/azure/virtual-network/accelerated-networking-mana-overview>
+- MANA on Linux: <https://learn.microsoft.com/en-us/azure/virtual-network/accelerated-networking-mana-linux>
+- Azure Linux VM agent: <https://learn.microsoft.com/en-us/azure/virtual-machines/extensions/agent-linux>
+- CLI output: `az vm image list-publishers / list-offers / list-skus / show / terms show`, 2026-11-22.
+
+### Related
+- ADRs: ADR-006, ADR-024, ADR-026 · Issues: ISS-003
+
+---
+
+## ADR-026: VM sizes: current generation only
+
+- **Date:** 2026-11-22 · **Status:** Accepted · **Phase:** 1 · **Supersedes:** ADR-018
+
+### Context
+- `az vm list-skus --all` (2026-11-22, Germany West Central): **all B-series v1 sizes** (B1ls, B1s, B1ms, B2s, B2ms)
+  show `Location: NotAvailableForSubscription`, although the BS family quota is 10. Microsoft: B/Bs are
+  capacity-restricted since July 2026, and *"Quota is an approved limit; it isn't a capacity reservation or guarantee."*
+- Dsv3, [ADR-018](#adr-018-vm-sizing-per-role)'s fallback, is also End of Life (*"retires on November 15, 2029"*)
+  and capacity-restricted since July 2026 (deployment *"might fail even though quota is available"*). Not restricted
+  for this subscription today.
+- Microsoft: *"For general purpose sizes, v6 and v7 series are Current."*
+- Usable sizes (policy ∩ quota): D2s_v3, D2s_v6, D2s_v7, all **2 vCPU / 8 GiB, the policy maximum**.
+  D2s_v5/D2as_v5 have family quota 0.
+
+| | D2s_v3 | D2s_v6 | D2s_v7 |
+|---|---|---|---|
+| Lifecycle | End of Life (2029-11-15), capacity-restricted | Current | Current |
+| Temp disk | 16 GiB | none | none |
+| Generation / disk | Gen1+Gen2, SCSI | Gen2, NVMe | Gen2, NVMe only |
+| Accelerated networking | Supported | **Required** (MANA) | Supported |
+| Linux $/h (GWC, pay-as-you-go) | 0.115 | 0.121 | 0.152 |
+
+### Options considered
+| Option | Pros | Cons |
+|---|---|---|
+| **A: Current generation (v6/v7) for every role** | No End-of-Life or capacity-restricted series; one platform (Gen2, NVMe, MANA) | Dsv6 + Dsv7 exactly full (20 of 20) in Phase 5 without a quota increase |
+| B: ADR-018 fallback: D2s_v3 for `gw-01`, `mgmt-01/02`, `hf-01` | Cheapest; spare family quota | End of Life; deploys can fail despite quota: the B-series trap again |
+| C: Mix: `gw-01` on v6, management/HF on D2s_v3 | Headroom | Still depends on a restricted series |
+
+### Decision
+**A.** New VMs use only v6/v7 sizes.
+
+| Role | Size | Family |
+|---|---|---|
+| `gw-01` | **D2s_v6** | Dsv6 |
+| `splk-sa-01` (Phase 2) | D2s_v6 | Dsv6 |
+| `splk-idx-01..03` | D2s_v6 | Dsv6 |
+| `splk-sh-01..03` | D2s_v7 | Dsv7 |
+| `splk-mgmt-01`, `splk-mgmt-02`, `splk-hf-01` | D2s_v6 or D2s_v7: assign in Phase 3, after the quota request | Dsv6 / Dsv7 |
+
+Before Phase 3, request a **family quota increase for Dsv6 and Dsv7** (e.g. 10 → 16 each; regional 33 is enough).
+Free; needs Samir's and the admin's OK, as for the regional raise ([ADR-004](#adr-004-vcpu-quota-33-regional-10-per-vm-family)).
+
+### Consequences
+- Quota per phase (VMs that **exist**, running or deallocated):
+
+| Phase | VMs existing | Dsv6 | Dsv7 | Regional |
+|---|---|---|---|---|
+| 1 | `gw-01` | 2 | 0 | **2** |
+| 2 | + `splk-sa-01` | 4 | 0 | **4** |
+| 3 | `gw-01`, `idx-01`, `sh-01`, `mgmt-02`, `hf-01` (standalone deleted) | 4 + mgmt/HF | 2 + mgmt/HF | **10** |
+| 4 | + `idx-02`, `idx-03`, `mgmt-01` | 8 + mgmt/HF | 2 + mgmt/HF | **16** |
+| 5 | + `sh-02`, `sh-03` | 8 + mgmt/HF | 6 + mgmt/HF | **20** |
+
+  Without the increase Phase 5 still fits exactly: one management/HF role on Dsv6 (10 of 10), two on Dsv7 (10 of 10).
+  `splk-sa-01` must be deleted before Phase 4 either way.
+- `gw-01` gets 8 GiB for a router (nothing smaller is allowed). It is also the first test of image + NVMe + MANA
+  ([ADR-025](#adr-025-rocky-linux-9-image-resf-9-base-gen2)) before any Splunk node.
+- No burstable sizes: CPU credits no longer apply (sizing.md's "B2ms credits" resize trigger goes away).
+- Resizing later can only move between the allowed 2 vCPU / 8 GiB sizes; the policy cap, not the size choice, is the ceiling.
+- Optional Azure cloud endpoints ([ADR-017](#adr-017-endpoints-mostly-local-vmware-and-vps)) only if quota allows;
+  endpoints stay mostly local.
+- Compute cost only while running: Phase 1 `gw-01` $0.121/h; Phase 5 (10 VMs) about $1.3–1.4/h.
+
+### Sources (verified 2026-11-22 via docs-verifier unless marked)
+- Retirements and capacity restrictions: <https://learn.microsoft.com/en-us/azure/virtual-machines/sizes/lifecycle/retirements-and-capacity-restrictions>
+- Size lifecycle overview: <https://learn.microsoft.com/en-us/azure/virtual-machines/sizes/lifecycle/lifecycle-overview>
+- v6/v7 modernization overview: <https://learn.microsoft.com/en-us/azure/virtual-machines/sizes/lifecycle/sizes-v6-v7-modernization-overview>
+- Dsv3 series: <https://learn.microsoft.com/en-us/azure/virtual-machines/sizes/general-purpose/dsv3-series>
+- Dsv6 series: <https://learn.microsoft.com/en-us/azure/virtual-machines/sizes/general-purpose/dsv6-series>
+- Dsv7 series: <https://learn.microsoft.com/en-us/azure/virtual-machines/sizes/general-purpose/dsv7-series>
+- B-series v1: <https://learn.microsoft.com/en-us/azure/virtual-machines/sizes/general-purpose/bv1-series> (verified 2026-11-21)
+- Azure Retail Prices API: <https://prices.azure.com/api/retail/prices> (queried 2026-11-22)
+- CLI output: `az vm list-skus --all`, `az vm list-usage`, 2026-11-22.
+
+### Related
+- ADRs: ADR-004, ADR-013, ADR-017, ADR-018 (superseded), ADR-025 · Issues: ISS-005, ISS-012
+
+---
+
+## ADR-027: Stopping lab VMs: deallocate script plus auto-shutdown safety net
+
+- **Date:** 2026-11-22 · **Status:** Accepted · **Phase:** 1
+
+### Context
+- Billing states: *Stopped* (the PowerOff API, or a shutdown inside the guest OS) is **still billed**; *Deallocated*
+  is not billed for compute. Disks and public IPs bill either way.
+- `az vm deallocate`: charges no longer apply. `az vm stop`: only powers the VM off.
+- Per-VM **Auto-shutdown** (portal blade): the docs say *"shutting down the VMs"*. They don't say deallocate.
+  Time zone defaults to UTC; email or webhook notification *"30 minutes before"*, with skip / delay 1 h / 2 h links.
+- Start/Stop VMs v2: archived docs, *"No further development, enhancements, or updates"*; deploys its own billed resources.
+- Deallocated VMs still count toward quota ([ADR-004](#adr-004-vcpu-quota-33-regional-10-per-vm-family)).
+
+### Options considered
+| Option | Pros | Cons |
+|---|---|---|
+| **A: `scripts/lab-stop.sh` (deallocate by tag) + per-VM Auto-shutdown as a safety net** | A forgotten stop can't bill all night; the script handles the normal, orderly case | Auto-shutdown's deallocation must be tested |
+| B: Script only | One explicit mechanism | Forget once and everything bills until the next session |
+| C: Auto-shutdown only | Zero effort | Deallocation not documented; fixed time; no orderly cluster shutdown later |
+| D: Start/Stop VMs v2 | Scheduled, multi-VM | Archived; extra billed resources; overkill for one lab |
+
+### Decision
+**A.**
+- `scripts/lab-stop.sh` runs `az vm deallocate` for every VM tagged `project=splunk-lab`, always with
+  `--subscription "Samir"`, and ends by listing power states (all must be `VM deallocated`). Never `az vm stop`.
+- Every lab VM gets **Auto-shutdown** at a fixed late-evening time in Samir's local time zone (set explicitly; the
+  default is UTC), with an email notification 30 minutes before.
+
+### Consequences
+- **Test on the first trigger** (`gw-01`):
+  `az vm get-instance-view -g rg-splunklab-gwc -n gw-01 --subscription "Samir" --query "instanceView.statuses[?starts_with(code,'PowerState/')].code" -o tsv`
+  must print `PowerState/deallocated`. If it only stops, log an issue and replace the safety net
+  (candidate: Azure "Scheduled actions for VMs", not yet verified).
+- Later phases: the script owns the shutdown order (Phase 4: indexer cluster maintenance mode before peers stop;
+  Phase 5: the SHC). Auto-shutdown stays a last resort, not the routine.
+- Companion scripts `lab-start.sh` and `lab-status.sh` (roadmap Phase 1).
+- The notification email address lives in Azure only, never in the repo.
+
+### Sources (verified 2026-11-22 via docs-verifier unless marked)
+- Auto-shutdown a VM: <https://learn.microsoft.com/en-us/azure/virtual-machines/auto-shutdown-vm>
+- DevTest Labs auto-shutdown (notifications): <https://learn.microsoft.com/en-us/azure/devtest-labs/devtest-lab-auto-shutdown>
+- VM states and billing: <https://learn.microsoft.com/en-us/azure/virtual-machines/states-billing>
+- `az vm` reference: <https://learn.microsoft.com/en-us/cli/azure/vm>
+- Start/Stop VMs v2 (archived): <https://learn.microsoft.com/en-us/previous-versions/azure/functions/start-stop-vms/overview>
+
+### Related
+- ADRs: ADR-004, ADR-022, ADR-026
+
+---
+
+## ADR-028: Tailscale subnet router keeps SNAT on (revisit in Phase 3)
+
+- **Date:** 2026-11-22 · **Status:** Accepted · **Phase:** 1
+
+### Context
+- *"By default, when you advertise subnet routes, Tailscale uses source network address translation (SNAT)."*
+  Turning it off (`--snat-subnet-routes=false`, Linux only) requires a return route for 100.64.0.0/10 via the router.
+- Azure's built-in route for 100.64.0.0/10 has next hop **None** (dropped). With SNAT off, Azure needs NIC IP forwarding
+  (to *"send network traffic with a different source IP address"*), a route table (100.64.0.0/10 → VirtualAppliance
+  10.10.5.10) on every Splunk subnet, and NSG changes to [ADR-024](#adr-024-nsg-baseline-and-gw-01-inbound-access).
+- With SNAT on, forwarded traffic leaves with `gw-01`'s own IP. Neither Microsoft nor Tailscale states whether NIC IP
+  forwarding is still needed; Tailscale's Azure guide doesn't enable it.
+- Phase 3: syslog from tailnet sources would arrive from 10.10.5.10.
+
+### Options considered
+| Option | Pros | Cons |
+|---|---|---|
+| **A: Keep SNAT on; revisit in Phase 3 (syslog design)** | Tailscale default; matches ADR-024's rules; no route tables or IP forwarding | Until then all tailnet traffic appears to come from `gw-01` |
+| B: SNAT off now | Real 100.x sources everywhere | IP forwarding + a UDR on 4 subnets + ADR-024 rule rewrite + firewalld masquerade care, before anything works |
+
+### Decision
+**A.** Default SNAT stays on.
+
+### Consequences
+- `gw-01` bootstrap (Run Command): kernel IP forwarding (`net.ipv4.ip_forward`, `net.ipv6.conf.all.forwarding`, per
+  KB 1019); check firewalld masquerade (KB 1019 notes it for firewalld); advertise
+  `10.10.0.0/16,168.63.129.16/32` (the /32 for DNS, ADR-029); `--accept-dns=false` on `gw-01`.
+- Azure NIC IP forwarding stays **off** at first. If forwarded traffic fails, enable it (free NIC setting) and log an issue.
+- Phase 3: decide whether source IPs matter for syslog (a UF on the source host sets its own `host` field).
+  Turning SNAT off then is the change ADR-024 already describes.
+
+### Sources (verified 2026-11-22 via docs-verifier unless marked)
+- Tailscale subnet routers (KB 1019): <https://tailscale.com/kb/1019/subnets>
+- Tailscale site-to-site (KB 1214): <https://tailscale.com/kb/1214/site-to-site>
+- Tailscale on an Azure Linux VM (KB 1142): <https://tailscale.com/kb/1142/cloud-azure-linux>
+- NIC IP forwarding: <https://learn.microsoft.com/en-us/azure/virtual-network/virtual-network-network-interface>
+- Virtual network traffic routing: <https://learn.microsoft.com/en-us/azure/virtual-network/virtual-networks-udr-overview>
+
+### Related
+- ADRs: ADR-012, ADR-024, ADR-029 · [`network.md`](architecture/network.md) SNAT note
+
+---
+
+## ADR-029: DNS: Azure Private DNS zone splunklab.internal with autoregistration
+
+- **Date:** 2026-11-22 · **Status:** Accepted · **Phase:** 1
+
+### Context
+- [ADR-022](#adr-022-naming-tagging-address-plan-and-admin-user) deferred DNS names. Microsoft: *"don't use .local
+  domain for your private DNS zone. Not all operating systems support this domain."*
+- Azure default DNS: VMs in the same VNet resolve each other's hostnames; *"The Azure-created DNS suffix can't be modified."*
+- Private DNS zones: a VNet links to **one** zone with autoregistration; single-label zone names aren't supported;
+  autoregistration creates A records for the primary NIC only (no PTR); records are removed when a VM is deallocated.
+- Price (Retail Prices API): $0.50 per zone per month (first 25 zones), $0.40 per million queries.
+- Tailnet clients: Tailscale's Azure guide advertises `168.63.129.16/32` and adds a split-DNS nameserver (documented
+  for `internal.cloudapp.net`). For private zones, Tailscale's reference architecture uses an Azure DNS Private
+  Resolver inbound endpoint (about $180/month).
+- Splunk 10.6: no page found that requires FQDNs; `serverName` defaults to `$HOSTNAME`.
+
+### Options considered
+| Option | Pros | Cons |
+|---|---|---|
+| **A: Private DNS zone `splunklab.internal`, autoregistration** | Azure-native; no record upkeep; names = VM names; real FQDNs | $0.50/month; records vanish while a VM is deallocated; tailnet path for a custom zone is undocumented (test) |
+| B: Same zone, manual A records | Records survive deallocation | Manual upkeep for every VM |
+| C: `/etc/hosts` everywhere | Free; no Azure dependency | Drift across ~11 files; no DNS practice |
+| D: Azure default DNS only | Free; matches Tailscale's guide | Azure-generated suffix; less explicit naming |
+| E: Private zone + DNS Private Resolver | Tailscale's documented path for private zones | ~$180/month, far over the €50 budget |
+
+### Decision
+**A.** Private DNS zone **`splunklab.internal`**, linked to `vnet-splunklab-gwc` with **autoregistration on**.
+Names are `<vm-name>.splunklab.internal` (e.g. `splk-idx-01.splunklab.internal`). Tailnet clients: `gw-01` advertises
+`168.63.129.16/32`; Tailscale split DNS sends `splunklab.internal` to `168.63.129.16`.
+
+### Consequences
+- A billing resource ($0.50/month + queries): create it with the `gw-01` build, so `gw-01` registers itself; tags
+  per ADR-022 (`role=network`).
+- Records disappear while a VM is deallocated and return at start; static IPs (ADR-022) keep addresses stable.
+- Splunk configs (Phase 2+) prefer FQDNs over IPs.
+- Test at the `gw-01` build: on `gw-01` `getent hosts gw-01.splunklab.internal`; from the laptop over the tailnet
+  `nslookup gw-01.splunklab.internal`. If the tailnet path fails, fall back to laptop hosts entries (not the Resolver).
+- `.internal` is used as a private-use suffix (ICANN reserved it in 2024, URL to verify); two labels as required.
+- 168.63.129.16 isn't filtered by NSGs (ADR-024).
+
+### Sources (verified 2026-11-22 via docs-verifier unless marked)
+- Private DNS zone: <https://learn.microsoft.com/en-us/azure/dns/private-dns-privatednszone>
+- Private DNS overview: <https://learn.microsoft.com/en-us/azure/dns/private-dns-overview>
+- Autoregistration: <https://learn.microsoft.com/en-us/azure/dns/private-dns-autoregistration>
+- Private DNS FAQ: <https://learn.microsoft.com/en-us/azure/dns/dns-faq-private>
+- Name resolution for VMs: <https://learn.microsoft.com/en-us/azure/virtual-network/virtual-networks-name-resolution-for-vms-and-role-instances>
+- Tailscale on an Azure Linux VM: <https://tailscale.com/kb/1142/cloud-azure-linux>
+- Tailscale Azure reference architecture: <https://tailscale.com/docs/reference/reference-architectures/azure>
+- Splunk 10.6 server.conf (`serverName`): <https://help.splunk.com/en/data-management/splunk-enterprise-admin-manual/10.6/configuration-file-reference/10.6.0-configuration-file-reference/server.conf>
+
+### Related
+- ADRs: ADR-022, ADR-024, ADR-028
