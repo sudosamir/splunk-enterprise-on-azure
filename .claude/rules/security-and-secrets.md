@@ -39,7 +39,10 @@ In config examples use placeholders: `pass4SymmKey = <pass4SymmKey>`, `$SPLUNK_A
 - Order is **deny → ask → allow**, and the first match wins: a matching ask rule beats any allow rule.
 - **allow: read-only lookups and official docs** (ADR-031; replaces ISS-009's exact-forms-only list).
   - Built in (no rule needed): `ls`, `cat`, `head`, `tail`, `grep`, `find`, `wc`, `diff`, `stat`, `du`, `which`, `cd`.
-  - Text tools: `cat`, `head`, `tail`, `grep`, `rg`, `diff`, `jq`, `sort`, `uniq`, `cut`, `tr`, `column`, `nl`, `file`, `stat`.
+  - Text tools: `cat`, `head`, `tail`, `grep`, `diff`, `jq`, `uniq`, `cut`, `tr`, `column`, `nl`, `file`, `stat`.
+  - **Not allowed: tools with a flag that runs a program.** Examples: `sort` (`--compress-program`, abbreviable to
+    `--co=`), `rg` (`--pre=`, `--hostname-bin=`). Don't allow such a tool and then patch it with denies (ISS-009):
+    abbreviations, bundled short options and new versions get around them. Leave it to the built-in checks or a prompt.
   - **Not allowed (they prompt): interpreters** such as `python3`, `awk`, `sed`. They can run programs and open network
     connections, so with auto-allowed web fetches a prompt-injected one-liner could read and send files anywhere.
     Keep interpreters out of allow unless the sandbox is on.
@@ -63,12 +66,11 @@ In config examples use placeholders: `pass4SymmKey = <pass4SymmKey>`, `$SPLUNK_A
   - a Bash twin for each of those paths (any command mentioning them)
   - token printers: `gh auth token`, `gh auth status -…`, `az account get-access-token`, `az … --debug`
   - git `--out…`, `--no-i…`, `--ext…` (many git commands accept abbreviated long options)
-  - exec/write flags of allowed tools: `rg --pre…` (runs a program per file), `sort -o` / `sort --com…`
   - `rm -rf`, force-push, `gh repo delete`
 - Consequence: Claude can't run `ssh -i ~/.ssh/...`. Use `~/.ssh/config` `Host` entries with `IdentityFile` so the
   command is just `ssh <host>`.
 - `Read()` denies block `cat secrets/x` but **not** `grep -r pattern .` or a script that opens files itself (per docs).
-  The shell's `grep` skips gitignored folders (including `secrets/`); `rg` does too, unless told otherwise.
+  The shell's `grep` (Claude Code's built-in ugrep with `--ignore-files`) skips gitignored folders, including `secrets/`.
 - **Never "always allow" a state-changing pattern** (e.g. `Bash(az vm *)`, `Bash(git *)`) from a prompt. New broad allow
   rules need a decision (ADR), not a click. Clean up one-off entries in `settings.local.json` from time to time.
 - Permission patterns are **guardrails, not a security boundary**. Options, variables and scripts can get around them (per

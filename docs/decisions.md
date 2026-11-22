@@ -1392,7 +1392,12 @@ Web:
 - Removed `Bash(python3 *)`, `Bash(awk *)`, `Bash(sed *)` from allow. They prompt again, and `python3 -m pip` / `venv`
   stay on the ask list.
 - `WebFetch(domain:*.azure.com)` → `WebFetch(domain:prices.azure.com)`. Azure docs live under `*.microsoft.com`.
-- Deny `Bash(rg *--pre*)`, `Bash(sort *-o*)`, `Bash(sort *--com*)`.
+- Remove `Bash(sort *)` and `Bash(rg *)` from allow.
+  - Corrected 2026-11-22: a second review showed that deny patterns can't hold. `--co=<prog>` abbreviates
+    `--compress-program`, and `-uo file` bundles `-o`.
+  - ripgrep 14.1 also has `--hostname-bin=COMMAND`, besides `--pre`.
+  - Both tools are left to Claude Code's built-in checks or a prompt, per ISS-009: don't patch a broad allow with
+    denies. Search uses the shell's `grep` (built-in, gitignore-aware).
 - Everything else from ADR-030 stands:
   - the read-only text tools and read-only `az` forms
   - `WebSearch`, and the official domains with subdomains
