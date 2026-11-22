@@ -7,6 +7,9 @@ platform internals and Azure.
 1. **Explain the why** behind every step: how the component works, what it talks to, which port, which config
    file, what breaks if done differently. Prefer Samir running commands. When Claude runs something, show it and
    explain it first. Never make large changes silently.
+   - Read-only lookups (reading/searching files, read-only `az … list/show`, fetching official docs, processing their
+     output) Claude runs **without asking** (Samir, 2026-11-22; ADR-030), and says briefly what it ran and why.
+     Anything in rule 9 still needs an explicit OK.
 2. **Docs first, briefly, then practice.** For each new topic:
    - Point to the official page (Splunk 10.x: help.splunk.com; Azure: learn.microsoft.com).
    - Give 3–6 key bullets.

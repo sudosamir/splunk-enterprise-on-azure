@@ -157,7 +157,8 @@ Blueprint section numbers refer to [`exam/splk-1003-blueprint-map.md`](exam/splk
 - [ ] Upgrade procedure (rolling, cluster-aware)
 - [ ] Backups (`etc/`, KV store) and restore test
 - [ ] Troubleshooting playbooks (`splunkd.log`, `_internal`, MC) as runbooks
-- [ ] Optional: Claude Code sandboxing for Bash (needs `bubblewrap` + `socat` in WSL2)
+- [ ] Optional: Claude Code sandboxing for Bash (needs `bubblewrap` + `socat` in WSL2). ADR-030 allows `python3`/`awk`/`sed`,
+  so the sandbox's `denyRead` is the only hard block on `secrets/`: consider doing this before real secrets land there.
 - [ ] Terraform rebuild of the whole lab (`infra/terraform/`)
 - [ ] Choose an open-source LICENSE for the repo; final public-safe sweep (`scripts/check-public-safe.sh --all`)
 - [ ] Final portfolio README; make the repo public (`gh repo edit`, explicit OK)

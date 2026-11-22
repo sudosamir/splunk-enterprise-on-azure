@@ -71,6 +71,16 @@
 - `notes/azure/vm-images-and-sizes.md` (new, Draft)
 - `notes/azure/cost-and-budgets.md` (updated: stop vs deallocate table, ISS-014)
 
+## Addendum: Claude Code permissions (after the session-end commit)
+- Samir asked that read-only commands and fetches from official docs no longer need permission.
+- What drove it:
+  - ~25 one-off "don't ask again" entries had piled up in `settings.local.json`.
+  - One of them, `Bash(az vm *)`, let `az vm open-port` and `auto-shutdown` through without asking.
+- claude-code-guide verified the permission docs.
+- Samir chose: curated read-only tools plus `python3`/`awk`/`sed`; official domains with their subdomains; clean up
+  the local file. This became **ADR-030**, and the rules files were updated.
+- Residual risk accepted: scripts can read files without naming them. The sandbox (Phase 6) is the hard boundary.
+
 ## Lab state at end of session
 - Running VMs: none · vCPU usage: 0 of 33 · Anything billing: nothing. The November total, €13.18, came from
   deleted pre-lab resources.

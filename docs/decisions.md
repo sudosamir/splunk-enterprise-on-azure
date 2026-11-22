@@ -35,6 +35,7 @@ Source URLs were opened and checked on 2026-11-21 unless marked otherwise.
 | [ADR-027](#adr-027-stopping-lab-vms-deallocate-script-plus-auto-shutdown-safety-net) | Stopping lab VMs: deallocate script plus auto-shutdown safety net | 2026-11-22 | Accepted | 1 |
 | [ADR-028](#adr-028-tailscale-subnet-router-keeps-snat-on-revisit-in-phase-3) | Tailscale subnet router keeps SNAT on (revisit in Phase 3) | 2026-11-22 | Accepted | 1 |
 | [ADR-029](#adr-029-dns-azure-private-dns-zone-splunklabinternal-with-autoregistration) | DNS: Azure Private DNS zone splunklab.internal with autoregistration | 2026-11-22 | Accepted | 1 |
+| [ADR-030](#adr-030-claude-code-permissions-read-only-lookups-and-official-docs-without-prompts) | Claude Code permissions: read-only lookups and official docs without prompts | 2026-11-22 | Accepted | 1 |
 
 ---
 
@@ -1277,3 +1278,84 @@ Names are `<vm-name>.splunklab.internal` (e.g. `splk-idx-01.splunklab.internal`)
 
 ### Related
 - ADRs: ADR-022, ADR-024, ADR-028
+
+---
+
+## ADR-030: Claude Code permissions: read-only lookups and official docs without prompts
+
+- **Date:** 2026-11-22 · **Status:** Accepted · **Phase:** 1
+
+### Context
+- ISS-009 narrowed the allow list to exact forms. Its premise was that Claude reads and searches through its own
+  Read/Glob/Grep tools, which honor the deny rules.
+- That no longer holds: this Claude Code version (2.1.326) offers no Grep/Glob tool, and `grep` in Claude's shell is
+  a built-in ugrep run with `--ignore-files`, so recursive searches skip gitignored folders such as `secrets/`.
+- Claude Code auto-approves a built-in read-only set (`ls`, `cat`, `head`, `tail`, `grep`, `find`, `wc`, `diff`,
+  `stat`, `du`, `which`, `cd`). The remaining prompts came from web fetches, tools outside that set (`jq`,
+  `python3`, `awk`, `curl`), paths outside the project (Claude's scratchpad) and unusual quoting.
+- "Don't ask again" clicks had saved about 25 one-off exact commands in `settings.local.json`, plus `Bash(az vm *)`.
+  The project ask rules still caught create/delete/start/deallocate, but `az vm open-port` and `az vm auto-shutdown`
+  matched no ask rule.
+- Docs (verified 2026-11-22):
+  - Evaluation is deny → ask → allow, across all settings files. An allow in `settings.local.json` doesn't
+    outrank a project ask rule.
+  - `Read()` denies block `cat secrets/x`, but not `grep -r pattern .` or a subprocess that opens files itself.
+  - `WebFetch(domain:x.com)` matches that host only; subdomains need `domain:*.x.com`.
+  - Every subcommand of a compound command must be allowed.
+- Samir (2026-11-22): read-only commands and official docs fetches shouldn't need permission, including
+  processing their output.
+
+### Options considered
+Shell:
+| Option | Pros | Cons |
+|---|---|---|
+| A: Curated read-only set (`jq`, `rg`, `sort`, `cut`, …) + read-only `az` forms | Most prompts gone; keeps ISS-009's "no broad exec" | `python3`, `awk`, `sed` still prompt |
+| **B: A + `python3`, `awk`, `sed`** | Almost no prompts for lookups and output processing | They can read or write any file; deny rules only catch commands that name a protected path |
+| C: OS-level sandbox now (`denyRead` for secrets, auto-allow sandboxed Bash) | Hard boundary | Needs `bubblewrap` + `socat` (sudo); `az`/`git`/`gh` need network or exclusion rules; a session of its own |
+| D: Status quo | Strictest | Constant prompts; one-off rules pile up |
+
+Web:
+| Option | Pros | Cons |
+|---|---|---|
+| A: Exact official hosts | Smallest surface | A new docs host prompts until added |
+| **B: Official domains and all their subdomains** + `WebSearch` | No prompts on official sources | Includes community pages under those domains (forums, blogs) |
+| C: Any domain | No prompts | Any page can carry prompt-injection text; fetch URLs could leak data anywhere |
+
+### Decision
+**Shell B and Web B** (Samir's choice).
+- `.claude/settings.json` allow: text tools (`cat`, `head`, `tail`, `grep`, `rg`, `diff`, `jq`, `sort`, `uniq`,
+  `cut`, `tr`, `column`, `nl`, `file`, `stat`, `which`, `type`, `command -v`), `awk`, `sed`, `python3`.
+- Read-only `az` forms: `vm image list/list-publishers/list-offers/list-skus/show`, `vm image terms show`,
+  `network private-dns … list/show`, `network nat gateway list/show`, `consumption usage list`.
+- `WebSearch`, and `WebFetch` for apex + `*.` of the official domains: splunk.com, microsoft.com, azure.com,
+  claude.com, anthropic.com, tailscale.com, rockylinux.org, resf.org, redhat.com, fedoraproject.org, hashicorp.com,
+  terraform.io, wireguard.com. Exact hosts: splunk.github.io, firewalld.org, git-scm.com, docs.github.com,
+  jmespath.org.
+- Ask list extended:
+  - `python3 -m pip`, `python3 -m venv`
+  - state-changing `az` verbs: `accept`, `assign`, `attach`, `detach`, `enable`, `disable`, `open-port`,
+    `auto-shutdown`, `run-command`, `capture`, `convert`, `import`, `reset`, `repair`, `install-patches`
+- `settings.local.json` cleaned:
+  - removed `Bash(az vm *)` and the one-off entries now covered
+  - added Claude's scratchpad (`/tmp/claude-1000/<project>/`) as a working directory
+
+### Consequences
+- Rule 9 of `mentoring.md` is unchanged: Azure changes, commits, pushes, deletes, SSH and installs still need
+  Samir's OK. `mentoring.md` rule 1 now says read-only lookups run without asking.
+- Residual risk:
+  - A `python3`/`awk`/`sed` command that reaches a protected file without naming it (e.g. a computed path) is not
+    blocked.
+  - Protection rests on gitignore, the deny rules, the pre-commit leak check and Claude following the rules.
+  - The OS-level sandbox (roadmap Phase 6, optional) is the only hard boundary. Consider moving it earlier
+    before real secrets (license, passwords) are in `secrets/`.
+- New broad allow rules need an ADR, not a "don't ask again" click (`security-and-secrets.md`).
+- ISS-009's lesson "prefer narrow, exact allow rules" still applies to **state-changing** commands.
+
+### Sources (verified 2026-11-22 via claude-code-guide)
+- Permissions (read-only commands, compound commands, Read/Edit, WebFetch, precedence): <https://code.claude.com/docs/en/permissions>
+- Settings precedence and workspace trust: <https://code.claude.com/docs/en/settings>
+- Sandboxing (Linux/WSL2 needs `bubblewrap` + `socat`; `autoAllowBashIfSandboxed`): <https://code.claude.com/docs/en/sandboxing>
+- Security (untrusted content): <https://code.claude.com/docs/en/security>
+
+### Related
+- ADRs: ADR-019, ADR-020 · Issues: ISS-008, ISS-009

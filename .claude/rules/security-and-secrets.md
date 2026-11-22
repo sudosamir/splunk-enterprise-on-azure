@@ -37,13 +37,22 @@ In config examples use placeholders: `pass4SymmKey = <pass4SymmKey>`, `$SPLUNK_A
 
 ## Claude Code permissions model (`.claude/settings.json`)
 - Order is **deny → ask → allow**, and the first match wins: a matching ask rule beats any allow rule.
-- **allow: narrow and exact** (ISS-008, ISS-009).
+- **allow: read-only lookups and official docs** (ADR-030; replaces ISS-009's exact-forms-only list).
+  - Built in (no rule needed): `ls`, `cat`, `head`, `tail`, `grep`, `find`, `wc`, `diff`, `stat`, `du`, `which`, `cd`.
+  - Text tools: `cat`, `head`, `tail`, `grep`, `rg`, `diff`, `jq`, `sort`, `uniq`, `cut`, `tr`, `column`, `nl`, `file`, `stat`.
+  - Scripting: `python3`, `awk`, `sed` (Samir's choice, ADR-030). They can read or write any file, so the deny rules
+    below only catch commands that **name** a protected path.
   - Fixed git forms only, e.g. `git status`, `git diff --stat`, `git log --oneline -10` (plus `git ls-files`/`check-ignore`).
-  - Read-only `az … list/show`, `gh auth status` (no flags), `gh repo view`, `ls`, `wc`, the leak check.
-  - **Everything else prompts: your prompt is the real control.**
-  - File reading/searching goes through Claude's Read/Glob/Grep tools, which honor the deny rules. Bash `cat/head/tail/grep/jq` prompt.
-- **ask:** anything that creates cost, changes state, deletes, commits, pushes, connects to hosts or installs packages.
-  The ask list stays in force even if a broader allow rule is added to `settings.local.json` later.
+  - Read-only `az … list/show` forms (incl. `az vm image …`, private DNS, NAT gateway), `gh auth status` (no flags),
+    `gh repo view`, the leak check.
+  - `WebSearch`, and `WebFetch` for official doc domains **and their subdomains** (Splunk, Microsoft/Azure,
+    Claude/Anthropic, Tailscale, Rocky/RESF, Red Hat/Fedora, HashiCorp/Terraform, WireGuard, firewalld, git, GitHub docs).
+    A `domain:` rule is exact, so each host needs `x.com` plus `*.x.com`.
+  - Claude's scratchpad (`/tmp/claude-1000/<project>/`) is a working directory (in `settings.local.json`, machine-specific).
+- **ask:** anything that creates cost, changes state, deletes, commits, pushes, connects to hosts or installs packages
+  (incl. `python3 -m pip`). State-changing `az` verbs are listed one by one (`create`, `delete`, `start`, `deallocate`,
+  `open-port`, `auto-shutdown`, `run-command`, `accept`, …). The ask list stays in force even if a broader allow rule is
+  added to `settings.local.json` later.
 - **deny** (best effort; string matching can never be complete):
   - `Read()`/`Edit()` of:
     - `secrets/**`, license files, `user-seed.conf`, `splunk.secret`, keys, `.env*`, Terraform state
@@ -54,7 +63,12 @@ In config examples use placeholders: `pass4SymmKey = <pass4SymmKey>`, `$SPLUNK_A
   - `rm -rf`, force-push, `gh repo delete`
 - Consequence: Claude can't run `ssh -i ~/.ssh/...`. Use `~/.ssh/config` `Host` entries with `IdentityFile` so the
   command is just `ssh <host>`.
-- **Never "always allow" a broad pattern** (e.g. `Bash(git diff *)`, `Bash(cat *)`) from a prompt: that would reopen these gaps.
+- `Read()` denies block `cat secrets/x` but **not** `grep -r pattern .` or a script that opens files itself (per docs).
+  The shell's `grep` skips gitignored folders (including `secrets/`); `python3`/`awk`/`sed` don't.
+- **Never "always allow" a state-changing pattern** (e.g. `Bash(az vm *)`, `Bash(git *)`) from a prompt. New broad allow
+  rules need a decision (ADR), not a click. Clean up one-off entries in `settings.local.json` from time to time.
 - Permission patterns are **guardrails, not a security boundary**. Options, variables and scripts can get around them (per
   Claude Code docs). The real protection is the combination of gitignore, deny rules, the pre-commit check and review.
-- Docs: <https://code.claude.com/docs/en/permissions>
+  The only hard boundary is the OS-level sandbox (`sandbox.filesystem.denyRead`), planned for Phase 6.
+- Docs: <https://code.claude.com/docs/en/permissions> (read-only commands, compound commands, Read/Edit, WebFetch),
+  <https://code.claude.com/docs/en/sandboxing>
