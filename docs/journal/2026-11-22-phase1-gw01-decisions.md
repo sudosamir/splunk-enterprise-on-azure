@@ -80,6 +80,12 @@
 - Samir chose: curated read-only tools plus `python3`/`awk`/`sed`; official domains with their subdomains; clean up
   the local file. This became **ADR-030**, and the rules files were updated.
 - Residual risk accepted: scripts can read files without naming them. The sandbox (Phase 6) is the hard boundary.
+- An automated security review of that commit found several issues:
+  - interpreters plus auto-allowed fetches give a prompt-injection path to arbitrary code and exfiltration
+  - `*.azure.com` includes customer-controlled hosts (`cloudapp.azure.com`)
+  - exec/write flags in `rg` (`--pre`) and `sort` (`-o`, `--compress-program`)
+- Samir chose to make interpreters prompt again. That became **ADR-031** (supersedes ADR-030): `prices.azure.com`
+  only, plus denies for those flags.
 
 ## Lab state at end of session
 - Running VMs: none · vCPU usage: 0 of 33 · Anything billing: nothing. The November total, €13.18, came from

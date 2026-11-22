@@ -35,7 +35,8 @@ Source URLs were opened and checked on 2026-11-21 unless marked otherwise.
 | [ADR-027](#adr-027-stopping-lab-vms-deallocate-script-plus-auto-shutdown-safety-net) | Stopping lab VMs: deallocate script plus auto-shutdown safety net | 2026-11-22 | Accepted | 1 |
 | [ADR-028](#adr-028-tailscale-subnet-router-keeps-snat-on-revisit-in-phase-3) | Tailscale subnet router keeps SNAT on (revisit in Phase 3) | 2026-11-22 | Accepted | 1 |
 | [ADR-029](#adr-029-dns-azure-private-dns-zone-splunklabinternal-with-autoregistration) | DNS: Azure Private DNS zone splunklab.internal with autoregistration | 2026-11-22 | Accepted | 1 |
-| [ADR-030](#adr-030-claude-code-permissions-read-only-lookups-and-official-docs-without-prompts) | Claude Code permissions: read-only lookups and official docs without prompts | 2026-11-22 | Accepted | 1 |
+| [ADR-030](#adr-030-claude-code-permissions-read-only-lookups-and-official-docs-without-prompts) | Claude Code permissions: read-only lookups and official docs without prompts | 2026-11-22 | Superseded by ADR-031 | 1 |
+| [ADR-031](#adr-031-claude-code-permissions-interpreters-prompt-exact-hosts-where-customers-own-subdomains) | Claude Code permissions: interpreters prompt; exact hosts where customers own subdomains | 2026-11-22 | Accepted | 1 |
 
 ---
 
@@ -1283,7 +1284,7 @@ Names are `<vm-name>.splunklab.internal` (e.g. `splk-idx-01.splunklab.internal`)
 
 ## ADR-030: Claude Code permissions: read-only lookups and official docs without prompts
 
-- **Date:** 2026-11-22 · **Status:** Accepted · **Phase:** 1
+- **Date:** 2026-11-22 · **Status:** Superseded by ADR-031 (same day: interpreters prompt again, `*.azure.com` narrowed) · **Phase:** 1
 
 ### Context
 - ISS-009 narrowed the allow list to exact forms. Its premise was that Claude reads and searches through its own
@@ -1359,3 +1360,59 @@ Web:
 
 ### Related
 - ADRs: ADR-019, ADR-020 · Issues: ISS-008, ISS-009
+
+---
+
+## ADR-031: Claude Code permissions: interpreters prompt; exact hosts where customers own subdomains
+
+- **Date:** 2026-11-22 · **Status:** Accepted · **Phase:** 1 · **Supersedes:** ADR-030
+
+### Context
+- ADR-030 auto-allowed read-only tools, `python3`/`awk`/`sed`, `WebSearch`, and `WebFetch` for official domains plus
+  all their subdomains.
+- An automated security review of that commit found:
+  - **Interpreters + auto-allowed web content.** `python3` can open network connections, `awk` has `system()`, and
+    GNU `sed` has an `e` command. A prompt-injected page could lead to a one-liner that reads a file and sends it to
+    any host, without a prompt. That gets around both the domain allowlist and the deny rules.
+  - **`*.azure.com` includes customer-controlled hosts**, e.g. `<name>.<region>.cloudapp.azure.com`, the public DNS
+    name of anyone's VM. That makes it an exfiltration channel via fetch URLs.
+  - **Exec/write flags of "read-only" tools:** `rg --pre <program>` runs a program per file;
+    `sort --compress-program` runs a program; `sort -o` writes a file.
+  - `cat`/`grep`/`head`/`tail`/`jq` can read files the deny rules don't name.
+
+### Options considered
+| Option | Pros | Cons |
+|---|---|---|
+| **A: Interpreters prompt again; keep the rest; fix `*.azure.com` and the exec flags** | Closes the injection → code → exfiltration path; `jq` covers most output processing | A prompt for Python/awk one-liners |
+| B: Keep ADR-030, add the sandbox soon | No prompts | Until then only Claude's rule-following stops fetched text from running code |
+| C: Keep ADR-030 as is | No prompts | Findings stay open |
+
+### Decision
+**A** (Samir's choice for the interpreters; the domain and flag fixes follow from the same review).
+- Removed `Bash(python3 *)`, `Bash(awk *)`, `Bash(sed *)` from allow. They prompt again, and `python3 -m pip` / `venv`
+  stay on the ask list.
+- `WebFetch(domain:*.azure.com)` → `WebFetch(domain:prices.azure.com)`. Azure docs live under `*.microsoft.com`.
+- Deny `Bash(rg *--pre*)`, `Bash(sort *-o*)`, `Bash(sort *--com*)`.
+- Everything else from ADR-030 stands:
+  - the read-only text tools and read-only `az` forms
+  - `WebSearch`, and the official domains with subdomains
+  - the extended ask list and the local cleanup
+
+### Consequences
+- Acknowledged, not changed: `cat`/`grep`/`head`/`tail`/`jq` can read files outside the protected paths. Samir asked
+  for them explicitly, and Claude Code auto-approves `cat`/`grep`/`head`/`tail` by itself anyway. Secrets stay covered by:
+  - the `Read()` and Bash-twin denies on secret paths
+  - the gitignore-aware shell `grep`
+  - the pre-commit leak check
+- Rule for later changes: no wildcard on domains where customers own subdomains (e.g. `*.azure.com`, `*.github.io`).
+  Interpreters stay out of allow while web fetches are auto-allowed, unless the sandbox is on.
+- The OS-level sandbox (roadmap, optional) remains the only hard boundary. Enabling it would make it reasonable to
+  revisit interpreters.
+
+### Sources
+- Same as ADR-030 (Claude Code permissions, settings, sandboxing, security docs; verified 2026-11-22).
+- `rg --pre`: `rg --help` (ripgrep), (URL to verify) <https://github.com/BurntSushi/ripgrep/blob/master/GUIDE.md>
+- GNU sed `e` command and GNU awk `system()`: GNU manuals (URL to verify) <https://www.gnu.org/software/sed/manual/sed.html>
+
+### Related
+- ADRs: ADR-030 (superseded), ADR-019, ADR-020 · Issues: ISS-008, ISS-009

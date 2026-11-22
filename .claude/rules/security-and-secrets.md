@@ -37,17 +37,20 @@ In config examples use placeholders: `pass4SymmKey = <pass4SymmKey>`, `$SPLUNK_A
 
 ## Claude Code permissions model (`.claude/settings.json`)
 - Order is **deny → ask → allow**, and the first match wins: a matching ask rule beats any allow rule.
-- **allow: read-only lookups and official docs** (ADR-030; replaces ISS-009's exact-forms-only list).
+- **allow: read-only lookups and official docs** (ADR-031; replaces ISS-009's exact-forms-only list).
   - Built in (no rule needed): `ls`, `cat`, `head`, `tail`, `grep`, `find`, `wc`, `diff`, `stat`, `du`, `which`, `cd`.
   - Text tools: `cat`, `head`, `tail`, `grep`, `rg`, `diff`, `jq`, `sort`, `uniq`, `cut`, `tr`, `column`, `nl`, `file`, `stat`.
-  - Scripting: `python3`, `awk`, `sed` (Samir's choice, ADR-030). They can read or write any file, so the deny rules
-    below only catch commands that **name** a protected path.
+  - **Not allowed (they prompt): interpreters** such as `python3`, `awk`, `sed`. They can run programs and open network
+    connections, so with auto-allowed web fetches a prompt-injected one-liner could read and send files anywhere.
+    Keep interpreters out of allow unless the sandbox is on.
   - Fixed git forms only, e.g. `git status`, `git diff --stat`, `git log --oneline -10` (plus `git ls-files`/`check-ignore`).
   - Read-only `az … list/show` forms (incl. `az vm image …`, private DNS, NAT gateway), `gh auth status` (no flags),
     `gh repo view`, the leak check.
   - `WebSearch`, and `WebFetch` for official doc domains **and their subdomains** (Splunk, Microsoft/Azure,
     Claude/Anthropic, Tailscale, Rocky/RESF, Red Hat/Fedora, HashiCorp/Terraform, WireGuard, firewalld, git, GitHub docs).
-    A `domain:` rule is exact, so each host needs `x.com` plus `*.x.com`.
+    A `domain:` rule is exact, so each host needs `x.com` plus `*.x.com`. **Never wildcard a domain where customers own
+    subdomains** (`*.azure.com` includes `*.cloudapp.azure.com`, any VM's public DNS name; same for `*.github.io`):
+    allow the exact host instead (`prices.azure.com`, `splunk.github.io`).
   - Claude's scratchpad (`/tmp/claude-1000/<project>/`) is a working directory (in `settings.local.json`, machine-specific).
 - **ask:** anything that creates cost, changes state, deletes, commits, pushes, connects to hosts or installs packages
   (incl. `python3 -m pip`). State-changing `az` verbs are listed one by one (`create`, `delete`, `start`, `deallocate`,
@@ -60,11 +63,12 @@ In config examples use placeholders: `pass4SymmKey = <pass4SymmKey>`, `$SPLUNK_A
   - a Bash twin for each of those paths (any command mentioning them)
   - token printers: `gh auth token`, `gh auth status -…`, `az account get-access-token`, `az … --debug`
   - git `--out…`, `--no-i…`, `--ext…` (many git commands accept abbreviated long options)
+  - exec/write flags of allowed tools: `rg --pre…` (runs a program per file), `sort -o` / `sort --com…`
   - `rm -rf`, force-push, `gh repo delete`
 - Consequence: Claude can't run `ssh -i ~/.ssh/...`. Use `~/.ssh/config` `Host` entries with `IdentityFile` so the
   command is just `ssh <host>`.
 - `Read()` denies block `cat secrets/x` but **not** `grep -r pattern .` or a script that opens files itself (per docs).
-  The shell's `grep` skips gitignored folders (including `secrets/`); `python3`/`awk`/`sed` don't.
+  The shell's `grep` skips gitignored folders (including `secrets/`); `rg` does too, unless told otherwise.
 - **Never "always allow" a state-changing pattern** (e.g. `Bash(az vm *)`, `Bash(git *)`) from a prompt. New broad allow
   rules need a decision (ADR), not a click. Clean up one-off entries in `settings.local.json` from time to time.
 - Permission patterns are **guardrails, not a security boundary**. Options, variables and scripts can get around them (per

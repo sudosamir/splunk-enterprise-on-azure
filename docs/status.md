@@ -28,8 +28,8 @@
 - Cost check done: €13.18 November-to-date, all from pre-lab resource groups deleted on 2026-11-21. The CLI shows no
   cost data (ISS-014), so read costs in the portal.
 - Note drafted: `notes/azure/vm-images-and-sizes.md`. `cost-and-budgets.md` updated (stop vs deallocate).
-- ADR-030: read-only commands (incl. `python3`/`awk`/`sed`) and official-docs fetches run without prompts; ask list
-  extended; local settings cleaned (`Bash(az vm *)` removed).
+- ADR-031 (supersedes ADR-030): read-only commands and official-docs fetches run without prompts; interpreters
+  (`python3`/`awk`/`sed`) still prompt; ask list extended; local settings cleaned (`Bash(az vm *)` removed).
 
 ## Next steps
 1. **Tailscale prep** (docs first):
