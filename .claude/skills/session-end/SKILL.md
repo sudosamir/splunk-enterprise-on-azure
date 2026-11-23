@@ -1,6 +1,6 @@
 ---
 name: session-end
-description: End a working session on the Splunk Azure lab. Updates status, journal, ADRs, issues, notes and roadmap, checks for running VMs, runs the public-safe check, then proposes a commit and asks before pushing.
+description: End a working session on the Splunk Azure lab. Updates status, journal, ADRs, issues, notes, reading list and roadmap, checks for running VMs, runs the public-safe check, then proposes a commit and asks before pushing.
 disable-model-invocation: true
 ---
 
@@ -26,15 +26,18 @@ Goal: leave the repo so that the next session (with or without Claude) can resum
    `docs/templates/adr.md` / `docs/templates/issue.md` with the next sequential ID, and update the index tables.
 5. **Notes:** draft or update lookup cards for topics covered (`docs/templates/note.md`, `Status: Draft`), and
    update `notes/README.md`.
-6. **Tick checkboxes** in `docs/roadmap.md` and `docs/exam/splk-1003-blueprint-map.md` for what is actually done.
-7. **Cost check:** offer to run
+6. **Reading list:** add a row to `docs/reading-list.md` for every official page opened this session, including the
+   session-start "start here" page and pages that were not cited. For pages already listed, update **Checked** and
+   **Cited in**.
+7. **Tick checkboxes** in `docs/roadmap.md` and `docs/exam/splk-1003-blueprint-map.md` for what is actually done.
+8. **Cost check:** offer to run
    `az vm list -d --subscription "Samir" --query "[?powerState!='VM deallocated'].{name:name, state:powerState}" -o table`.
    If anything is running, remind Samir to deallocate (and offer the command; it needs an explicit OK).
-8. **Leak check:** run `scripts/check-public-safe.sh --all`. Fix any hit before continuing.
-9. **Show the diff** (`git status`, `git diff --stat`, then the relevant parts) and propose a commit message:
+9. **Leak check:** run `scripts/check-public-safe.sh --all`. Fix any hit before continuing.
+10. **Show the diff** (`git status`, `git diff --stat`, then the relevant parts) and propose a commit message:
    `type(scope): summary` (types: `docs`, `chore`, `infra`, `splunk`, `scripts`, `fix`). Example: `docs(phase1): log NSG design and outbound ADR`.
-10. **Commit only after Samir's OK.** Then **ask before** `git push`.
+11. **Commit only after Samir's OK.** Then **ask before** `git push`.
 
 ## Rules
 - Never write secrets, IDs or public IPs (see `.claude/rules/security-and-secrets.md`).
-- If the session was short, steps 3–6 can be minimal, but status.md and the journal are always updated.
+- If the session was short, steps 3–7 can be minimal, but status.md and the journal are always updated.

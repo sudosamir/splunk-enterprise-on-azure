@@ -16,6 +16,7 @@ paths:
 | `docs/roadmap.md` | Tick checkboxes; add items when scope changes (record why in the journal). |
 | `docs/exam/splk-1003-blueprint-map.md` | Link notes, tick Covered / Exam-ready. |
 | `notes/<area>/<topic>.md` | Lookup cards from `docs/templates/note.md`; always add or refresh the row in `notes/README.md`. |
+| `docs/reading-list.md` | Index of every official page we opened, by topic: link, why, cited in, last checked. Updated at `/session-end`. ADRs and notes still cite their own sources. |
 
 ## Style
 - English, concise, scannable: tables, bullets, short code blocks with the **host and file path** in a comment.

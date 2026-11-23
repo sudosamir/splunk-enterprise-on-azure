@@ -10,7 +10,7 @@ How to work with me: `.claude/rules/mentoring.md` · What never goes in git: `.c
 
 ## Session ritual
 - **Start:** `/session-start`: recap from status, journal, issues and Proposed ADRs; agree today's goal.
-- **End:** `/session-end`: update status/journal/ADRs/issues/notes/roadmap, cost check, leak check, commit on OK.
+- **End:** `/session-end`: update status/journal/ADRs/issues/notes/reading list/roadmap, cost check, leak check, commit on OK.
 - Mid-session: `/log-decision`, `/log-issue`, `/write-note`. To verify a claim against official docs, use the `docs-verifier` agent.
 
 ## Never forget
@@ -40,6 +40,7 @@ How to work with me: `.claude/rules/mentoring.md` · What never goes in git: `.c
 | `docs/azure-environment.md` | Subscription policies, quotas, billing behavior |
 | `docs/architecture/` | `topology.md`, `network.md`, `sizing.md` |
 | `docs/exam/splk-1003-blueprint-map.md` | Blueprint sections → phase → notes |
+| `docs/reading-list.md` | Every official doc page we read, by topic, with where it's cited and when it was last checked |
 | `docs/templates/` | ADR, issue, journal, note templates |
 | `docs/runbooks/` | Operational how-tos (added as we build) |
 | `notes/` | Samir's lookup cards (Claude drafts, Samir reviews) |

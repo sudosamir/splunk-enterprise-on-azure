@@ -1,0 +1,152 @@
+# Reading list
+
+Every official page we have read for this lab, grouped by topic. Use it to find a page again without searching the
+journals, and to see when we last checked it.
+
+- **Updated at `/session-end`**: every page opened in the session gets a row, whether or not it ended up cited.
+  This includes the "start here" page from `/session-start`.
+- **Cited in:** the ADRs (`docs/decisions.md`), issues (`docs/issues.md`), notes and docs that rely on the page.
+  Those files keep citing their own sources; this list is the index, not a replacement.
+- **Checked:** the date we last opened the page and confirmed what we took from it. `to verify` means it is
+  cited but nobody has opened it yet. Docs change, so re-check old dates before relying on a detail.
+- Seeded on 2026-11-23 from the sources already cited in the repo. The dates come from the ADR Sources headers,
+  the note headers and the 2026-11-21 planning journal.
+
+## Exam (SPLK-1003)
+| Page | Why we read it | Cited in | Checked |
+|---|---|---|---|
+| [SPLK-1003 blueprint (PDF)](https://www.splunk.com/en_us/pdfs/training/splunk-test-blueprint-enterprise-admin.pdf) | Exam sections and weights | ADR-009, [blueprint map](exam/splk-1003-blueprint-map.md) | 2026-11-21 (Samir) |
+| [Splunk Enterprise Certified Admin exam page](https://www.splunk.com/en_us/training/certification-track/splunk-enterprise-certified-admin.html) | Format, length, prerequisite | [blueprint map](exam/splk-1003-blueprint-map.md) | 2026-11-21 (Samir) |
+
+## Splunk Enterprise 10.6
+| Page | Why we read it | Cited in | Checked |
+|---|---|---|---|
+| [What's new in 10.6](https://help.splunk.com/en/splunk-enterprise/release-notes-and-updates/release-notes/10.6/whats-new) | 10.6 changes vs 9.x course material | ADR-005 | 2026-11-21 |
+| [KV store administration](https://help.splunk.com/en/splunk-enterprise/administer/admin-manual/10.6/administer-the-app-key-value-store) | KV store changes in 10.x | ADR-005 | 2026-11-21 |
+| [System requirements (on-premises)](https://help.splunk.com/en/splunk-enterprise/administer/install-and-upgrade/10.6/plan-your-splunk-enterprise-installation/system-requirements-for-use-of-splunk-enterprise-on-premises) | Supported OS and kernel for Rocky 9 | ADR-006 | 2026-11-21 |
+| [Types of licenses](https://help.splunk.com/en/splunk-enterprise/administer/admin-manual/10.6/configure-splunk-licenses/types-of-splunk-enterprise-licenses) | Developer license: 10 GB/day, 6 months, renewal | ADR-007 | 2026-11-21 |
+| [Configure a license manager](https://help.splunk.com/en/splunk-enterprise/administer/admin-manual/10.6/configure-splunk-licenses/configure-a-license-manager) | License Manager role | ADR-007 | 2026-11-21 |
+| [Developer license sign-up](https://dev.splunk.com/enterprise/dev_license/) | Getting the license | ADR-007 | 2026-11-21 |
+| [Splunk Validated Architectures](https://help.splunk.com/en/data-management/splunk-validated-architectures) | Reference topologies | ADR-009, ADR-015 | 2026-11-21 |
+| [Plan an agent management deployment](https://help.splunk.com/en/splunk-enterprise/administer/update-your-deployment/10.6/configure-the-agent-management-system/plan-a-deployment) | DS limits; never with the CM | ADR-013, [topology.md](architecture/topology.md) | 2026-11-21 |
+| [Components that help to manage your deployment](https://help.splunk.com/en/splunk-enterprise/administer/distributed-deployment-manual/10.6/overview-of-splunk-enterprise-distributed-deployments/components-that-help-to-manage-your-deployment) | Colocation table | ADR-013, [topology.md](architecture/topology.md) | 2026-11-21 |
+| [SHC system requirements](https://help.splunk.com/en/splunk-enterprise/administer/distributed-search/10.6/deploy-search-head-clustering/system-requirements-and-other-deployment-considerations-for-search-head-clusters) | Deployer placement, member count | ADR-013, ADR-014, [topology.md](architecture/topology.md) | 2026-11-21 |
+| [Use the deployer to distribute apps](https://help.splunk.com/en/splunk-enterprise/administer/distributed-search/10.6/update-search-head-cluster-members/use-the-deployer-to-distribute-apps-and-configuration-updates) | Deployer role | ADR-013 | 2026-11-21 |
+| [Which instance should host the monitoring console](https://help.splunk.com/en/splunk-enterprise/administer/monitor/10.6/configure-the-monitoring-console/which-instance-should-host-the-console) | MC placement | ADR-013, [topology.md](architecture/topology.md) | 2026-11-21 |
+| [Deploy a single-member SHC](https://help.splunk.com/en/splunk-enterprise/administer/distributed-search/10.6/deploy-search-head-clustering/deploy-a-single-member-search-head-cluster) | Why not two members | ADR-014 | 2026-11-21 |
+| [server.conf spec (10.6.1)](https://help.splunk.com/en/splunk-enterprise/administer/admin-manual/10.6/configuration-file-reference/10.6.1-configuration-file-reference/server.conf) | `[clustering]` RF/SF defaults, `[diskUsage]` minFreeSpace | ADR-015 | 2026-11-21 |
+| [server.conf spec (10.6.0)](https://help.splunk.com/en/data-management/splunk-enterprise-admin-manual/10.6/configuration-file-reference/10.6.0-configuration-file-reference/server.conf) | `serverName` | ADR-029 | 2026-11-22 |
+| [Get data from network sources](https://help.splunk.com/en/splunk-enterprise/get-started/get-data-in/10.6/get-data-from-network-sources) | Syslog input options | ADR-016 | 2026-11-21 |
+| [Splunk Connect for Syslog](https://splunk.github.io/splunk-connect-for-syslog/main/) | SC4S option | ADR-016 | 2026-11-21 |
+| [Reference hardware](https://help.splunk.com/en/splunk-enterprise/get-started/deployment-capacity-manual/10.6/performance-reference/reference-hardware) | Sizing vs lab sizes | ADR-018, [sizing.md](architecture/sizing.md) | 2026-11-21 |
+| [Install a *nix universal forwarder](https://help.splunk.com/en/splunk-enterprise/forward-and-process-data/universal-forwarder-manual/10.6/install-the-universal-forwarder/install-a-nix-universal-forwarder) | `splunkfwd` user | ADR-022 | 2026-11-21 |
+
+## Azure: quotas, billing and cost
+| Page | Why we read it | Cited in | Checked |
+|---|---|---|---|
+| [vCPU quotas](https://learn.microsoft.com/en-us/azure/virtual-machines/quotas) | Regional and family quotas | ADR-004, [azure-environment.md](azure-environment.md) | 2026-11-21 |
+| [VM states and billing](https://learn.microsoft.com/en-us/azure/virtual-machines/states-billing) | Stopped vs deallocated | ADR-001, ADR-027, [cost-and-budgets](../notes/azure/cost-and-budgets.md) | 2026-11-22 |
+| [Create and manage budgets](https://learn.microsoft.com/en-us/azure/cost-management-billing/costs/tutorial-acm-create-budgets) | Budgets only alert | [cost-and-budgets](../notes/azure/cost-and-budgets.md), [azure-environment.md](azure-environment.md) | 2026-11-22 |
+| [Understand Cost Management data](https://learn.microsoft.com/en-us/azure/cost-management-billing/costs/understand-cost-mgt-data) | Supported offers, data delay | [cost-and-budgets](../notes/azure/cost-and-budgets.md), [azure-environment.md](azure-environment.md) | 2026-11-22 |
+| [Cost Management overview](https://learn.microsoft.com/en-us/azure/cost-management-billing/costs/overview-cost-management) | What Cost Management does | [azure-environment.md](azure-environment.md) | 2026-11-21 |
+| [Cost Management pricing](https://azure.microsoft.com/en-us/pricing/details/cost-management/) | Cost Management itself is free | [azure-environment.md](azure-environment.md) | 2026-11-21 |
+| [NAT gateway pricing](https://azure.microsoft.com/en-us/pricing/details/azure-nat-gateway/) | ~$36.50/month | ADR-023, [cost-and-budgets](../notes/azure/cost-and-budgets.md) | 2026-11-22 |
+| [IP address pricing](https://azure.microsoft.com/en-us/pricing/details/ip-addresses/) | Public IP cost | ADR-023, [cost-and-budgets](../notes/azure/cost-and-budgets.md), [azure-environment.md](azure-environment.md) | 2026-11-22 |
+| [Azure Retail Prices API](https://prices.azure.com/api/retail/prices) | Exact regional prices via `curl` | ADR-023, ADR-026, [cost-and-budgets](../notes/azure/cost-and-budgets.md) | 2026-11-22 |
+| [VPN Gateway](https://learn.microsoft.com/en-us/azure/vpn-gateway/vpn-gateway-about-vpngateways) | Hourly cost (policy denies it anyway) | ADR-012, [azure-environment.md](azure-environment.md) | 2026-11-21 |
+| [`az consumption usage`](https://learn.microsoft.com/en-us/cli/azure/consumption/usage) | Empty cost fields | ISS-014 | to verify |
+| [Usage details best practices](https://learn.microsoft.com/en-us/azure/cost-management-billing/automate/usage-details-best-practices) | Legacy vs modern usage records | ISS-014 | to verify |
+| [Cost Management Query API](https://learn.microsoft.com/en-us/rest/api/cost-management/query/usage) | Possible CLI-free cost query | ISS-014 | to verify |
+
+## Azure: networking and DNS
+| Page | Why we read it | Cited in | Checked |
+|---|---|---|---|
+| [VNet FAQ](https://learn.microsoft.com/en-us/azure/virtual-network/virtual-networks-faq) | 5 reserved IPs per subnet | ADR-011, [network.md](architecture/network.md) | 2026-11-21 |
+| [NSG overview](https://learn.microsoft.com/en-us/azure/virtual-network/network-security-groups-overview) | Default rules | ADR-011, ADR-024, [nsg](../notes/azure/nsg.md), [network.md](architecture/network.md) | 2026-11-21 |
+| [How NSGs filter traffic](https://learn.microsoft.com/en-us/azure/virtual-network/network-security-group-how-it-works) | Subnet + NIC NSG evaluation order | ADR-024, [nsg](../notes/azure/nsg.md), [network.md](architecture/network.md) | 2026-11-21 |
+| [Service tags](https://learn.microsoft.com/en-us/azure/virtual-network/service-tags-overview) | What `VirtualNetwork` includes | ADR-011, ADR-024, [nsg](../notes/azure/nsg.md) | 2026-11-21 |
+| [Public IP addresses](https://learn.microsoft.com/en-us/azure/virtual-network/ip-services/public-ip-addresses) | Standard SKU closed by default | ADR-024, [nsg](../notes/azure/nsg.md), [azure-environment.md](azure-environment.md) | 2026-11-21 |
+| [What is IP address 168.63.129.16](https://learn.microsoft.com/en-us/azure/virtual-network/what-is-ip-address-168-63-129-16) | Azure DNS / platform IP | [network.md](architecture/network.md), [nsg](../notes/azure/nsg.md) | 2026-11-21 |
+| [IP flow verify](https://learn.microsoft.com/en-us/azure/network-watcher/ip-flow-verify-overview) | Testing NSG rules | [nsg](../notes/azure/nsg.md) | to verify |
+| [Default outbound access](https://learn.microsoft.com/en-us/azure/virtual-network/ip-services/default-outbound-access) | Private subnets by default | ADR-011, ADR-023, [outbound-and-private-subnets](../notes/azure/outbound-and-private-subnets.md) | 2026-11-21 |
+| [Private subnets by default (Tech Community blog)](https://techcommunity.microsoft.com/t5/azure-networking-blog/private-subnets-by-default-in-azure-virtual-networks-what/ba-p/4513778) | Background on the 2026 change | [azure-environment.md](azure-environment.md) | to verify |
+| [NAT gateway overview](https://learn.microsoft.com/en-us/azure/nat-gateway/nat-overview) | Outbound for Splunk subnets | ADR-023, [outbound-and-private-subnets](../notes/azure/outbound-and-private-subnets.md) | 2026-11-21 |
+| [Virtual network traffic routing](https://learn.microsoft.com/en-us/azure/virtual-network/virtual-networks-udr-overview) | System routes, UDRs, IP forwarding | ADR-023, ADR-028, [outbound-and-private-subnets](../notes/azure/outbound-and-private-subnets.md) | 2026-11-22 |
+| [Network interface settings](https://learn.microsoft.com/en-us/azure/virtual-network/virtual-network-network-interface) | NIC IP forwarding | ADR-028 | 2026-11-22 |
+| [Name resolution for VMs](https://learn.microsoft.com/en-us/azure/virtual-network/virtual-networks-name-resolution-for-vms-and-role-instances) | Azure-provided DNS | ADR-029 | 2026-11-22 |
+| [Private DNS overview](https://learn.microsoft.com/en-us/azure/dns/private-dns-overview) | Private zones | ADR-029 | 2026-11-22 |
+| [Private DNS zone](https://learn.microsoft.com/en-us/azure/dns/private-dns-privatednszone) | Zone and VNet links | ADR-029 | 2026-11-22 |
+| [Private DNS autoregistration](https://learn.microsoft.com/en-us/azure/dns/private-dns-autoregistration) | VM records created automatically | ADR-029, [network.md](architecture/network.md) | 2026-11-22 |
+| [Private DNS FAQ](https://learn.microsoft.com/en-us/azure/dns/dns-faq-private) | Limits and behavior | ADR-029 | 2026-11-22 |
+
+## Azure: VMs, images and sizes
+| Page | Why we read it | Cited in | Checked |
+|---|---|---|---|
+| [Rocky Linux options on Azure](https://learn.microsoft.com/en-us/azure/virtual-machines/workloads/rocky-linux/rocky-linux-options) | Which Rocky images exist | ADR-024, ADR-025, [vm-images-and-sizes](../notes/azure/vm-images-and-sizes.md) | 2026-11-22 |
+| [Endorsed Linux distributions](https://learn.microsoft.com/en-us/azure/virtual-machines/linux/endorsed-distros) | Rocky support status | ADR-025 | 2026-11-22 |
+| [Find Marketplace images / purchase plans](https://learn.microsoft.com/en-us/azure/virtual-machines/linux/cli-ps-findimage) | `az vm image` and terms | ADR-025, [vm-images-and-sizes](../notes/azure/vm-images-and-sizes.md) | 2026-11-22 |
+| [Generation 2 VMs](https://learn.microsoft.com/en-us/azure/virtual-machines/generation-2) | Gen2 requirement | ADR-025 | 2026-11-22 |
+| [NVMe interface: supported images](https://learn.microsoft.com/en-us/azure/virtual-machines/enable-nvme-interface) | v6/v7 need NVMe images | ADR-006, ADR-025 | 2026-11-22 |
+| [NVMe overview](https://learn.microsoft.com/en-us/azure/virtual-machines/nvme-overview) | NVMe vs SCSI | ADR-018 | 2026-11-21 |
+| [Accelerated networking](https://learn.microsoft.com/en-us/azure/virtual-network/accelerated-networking-overview) | MANA kernel table | ADR-025, [vm-images-and-sizes](../notes/azure/vm-images-and-sizes.md) | 2026-11-22 |
+| [MANA overview](https://learn.microsoft.com/en-us/azure/virtual-network/accelerated-networking-mana-overview) | New NIC hardware on v6 | ADR-025 | 2026-11-22 |
+| [MANA on Linux](https://learn.microsoft.com/en-us/azure/virtual-network/accelerated-networking-mana-linux) | First-boot driver check | ADR-025 | 2026-11-22 |
+| [Azure Linux VM agent](https://learn.microsoft.com/en-us/azure/virtual-machines/extensions/agent-linux) | Agent *Ready* check | ADR-025 | 2026-11-22 |
+| [Dsv6 series](https://learn.microsoft.com/en-us/azure/virtual-machines/sizes/general-purpose/dsv6-series) | `gw-01` size | ADR-018, ADR-026, [vm-images-and-sizes](../notes/azure/vm-images-and-sizes.md) | 2026-11-22 |
+| [Dsv7 series](https://learn.microsoft.com/en-us/azure/virtual-machines/sizes/general-purpose/dsv7-series) | Second family for quota | ADR-018, ADR-026, [vm-images-and-sizes](../notes/azure/vm-images-and-sizes.md) | 2026-11-22 |
+| [Dsv3 series](https://learn.microsoft.com/en-us/azure/virtual-machines/sizes/general-purpose/dsv3-series) | Old fallback, rejected | ADR-026 | 2026-11-22 |
+| [B-series v1](https://learn.microsoft.com/en-us/azure/virtual-machines/sizes/general-purpose/bv1-series) | End of life, not deployable | ADR-018, ADR-026, ISS-012, [azure-environment.md](azure-environment.md) | 2026-11-21 |
+| [B-series CPU credit model](https://learn.microsoft.com/en-us/azure/virtual-machines/sizes/b-series-cpu-credit-model) | Burstable credits | ADR-018 | 2026-11-21 |
+| [Retirements and capacity restrictions](https://learn.microsoft.com/en-us/azure/virtual-machines/sizes/lifecycle/retirements-and-capacity-restrictions) | Which sizes are restricted | ADR-018, ADR-026, ISS-012, [vm-images-and-sizes](../notes/azure/vm-images-and-sizes.md) | 2026-11-22 |
+| [Size lifecycle overview](https://learn.microsoft.com/en-us/azure/virtual-machines/sizes/lifecycle/lifecycle-overview) | Size generations | ADR-026, [vm-images-and-sizes](../notes/azure/vm-images-and-sizes.md) | 2026-11-22 |
+| [v6/v7 modernization overview](https://learn.microsoft.com/en-us/azure/virtual-machines/sizes/lifecycle/sizes-v6-v7-modernization-overview) | Moving to v6/v7 | ADR-026 | 2026-11-22 |
+| [Run Command (action)](https://learn.microsoft.com/en-us/azure/virtual-machines/linux/run-command) | Bootstrap without SSH | ADR-024 | 2026-11-21 |
+| [Run Command (managed)](https://learn.microsoft.com/en-us/azure/virtual-machines/linux/run-command-managed) | Managed variant | ADR-024 | 2026-11-21 |
+| [Serial console (Linux)](https://learn.microsoft.com/en-us/troubleshoot/azure/virtual-machines/linux/serial-console-linux) | Break-glass access | ADR-024 | 2026-11-21 |
+| [Custom data](https://learn.microsoft.com/en-us/azure/virtual-machines/custom-data) | Why not cloud-init secrets | ADR-024 | 2026-11-21 |
+| [Auto-shutdown a VM](https://learn.microsoft.com/en-us/azure/virtual-machines/auto-shutdown-vm) | Safety net | ADR-027, [azure-environment.md](azure-environment.md) | 2026-11-22 |
+| [DevTest Labs auto-shutdown](https://learn.microsoft.com/en-us/azure/devtest-labs/devtest-lab-auto-shutdown) | Notification options | ADR-027 | 2026-11-22 |
+| [Start/Stop VMs v2 (archived)](https://learn.microsoft.com/en-us/previous-versions/azure/functions/start-stop-vms/overview) | Rejected option | ADR-027 | 2026-11-22 |
+| [`az vm` reference](https://learn.microsoft.com/en-us/cli/azure/vm) | `deallocate`, `list -d` | ADR-027 | 2026-11-22 |
+| [CAF resource abbreviations](https://learn.microsoft.com/en-us/azure/cloud-adoption-framework/ready/azure-best-practices/resource-abbreviations) | Naming prefixes | ADR-022 | 2026-11-21 |
+| [Azure tags](https://learn.microsoft.com/en-us/azure/azure-resource-manager/management/tag-resources) | Tag rules | ISS-010 | to verify |
+| [Azure CLI `--query`](https://learn.microsoft.com/cli/azure/query-azure-cli) | JMESPath in `az` | ISS-013 | to verify |
+
+## Tailscale and WireGuard
+| Page | Why we read it | Cited in | Checked |
+|---|---|---|---|
+| [Subnet routers (KB 1019)](https://tailscale.com/kb/1019/subnets) | How `gw-01` works | ADR-012, ADR-017, ADR-024, ADR-028, [network.md](architecture/network.md) | 2026-11-22 |
+| [Tailscale on an Azure Linux VM (KB 1142)](https://tailscale.com/kb/1142/cloud-azure-linux) | Install steps on Azure | ADR-012, ADR-024, ADR-028, ADR-029, [network.md](architecture/network.md) | 2026-11-22 |
+| [Azure reference architecture (KB 1314)](https://tailscale.com/kb/1314/azure-reference-architecture) | Patterns for Azure | ADR-012, ADR-024, [network.md](architecture/network.md), [azure-environment.md](azure-environment.md) | 2026-11-21 |
+| [Azure reference architecture (docs path)](https://tailscale.com/docs/reference/reference-architectures/azure) | Probably the same page at its newer path (to verify) | ADR-023, ADR-029, [outbound-and-private-subnets](../notes/azure/outbound-and-private-subnets.md) | 2026-11-22 |
+| [Firewall ports (KB 1082)](https://tailscale.com/kb/1082/firewall-ports) | 443, 3478/UDP, 41641/UDP | ADR-012, ADR-023, ADR-024, [network.md](architecture/network.md) | 2026-11-21 |
+| [Connection types (KB 1257)](https://tailscale.com/kb/1257/connection-types) | Direct vs relayed (DERP) | ADR-023 | 2026-11-21 |
+| [Hard NAT issues](https://tailscale.com/docs/reference/troubleshooting/network-configuration/hard-nat-issues) | Why a NAT gateway forces relays | ADR-023 | 2026-11-21 |
+| [Auth keys (KB 1085)](https://tailscale.com/kb/1085/auth-keys) | One-off tagged key | ADR-024 | 2026-11-21 |
+| [Site-to-site (KB 1214)](https://tailscale.com/kb/1214/site-to-site) | SNAT off, for later | ADR-028 | 2026-11-22 |
+| [WireGuard protocol](https://www.wireguard.com/protocol/) | What Tailscale is built on | ADR-024 | 2026-11-21 |
+
+## Rocky Linux
+| Page | Why we read it | Cited in | Checked |
+|---|---|---|---|
+| [Migration to new Azure images](https://docs.rockylinux.org/guides/cloud/migration-to-new-azure-images/) | Publisher `resf` | ADR-006, ADR-025 | 2026-11-22 |
+| [Rocky 9 kiwi cloud build file](https://git.resf.org/sig_core/rocky-kiwi-descriptions/raw/branch/r9/cloud/cloud.xml) | What is in the `9-base` image | ADR-025 | 2026-11-22 |
+
+## Claude Code
+| Page | Why we read it | Cited in | Checked |
+|---|---|---|---|
+| [Memory](https://code.claude.com/docs/en/memory) | CLAUDE.md, imports, rules | ADR-020 | 2026-11-21 |
+| [Skills](https://code.claude.com/docs/en/skills) | Session skills | ADR-020 | 2026-11-21 |
+| [Subagents](https://code.claude.com/docs/en/sub-agents) | `docs-verifier` | ADR-020 | 2026-11-21 |
+| [Permissions](https://code.claude.com/docs/en/permissions) | Allow/ask/deny rules | ADR-020, ADR-030, ADR-031, ISS-008, ISS-009 | 2026-11-22 |
+| [Settings](https://code.claude.com/docs/en/settings) | Precedence, workspace trust | ADR-030 | 2026-11-22 |
+| [Sandboxing](https://code.claude.com/docs/en/sandboxing) | The only hard boundary (Phase 6) | ADR-030, ISS-008 | 2026-11-22 |
+| [Security](https://code.claude.com/docs/en/security) | Untrusted content | ADR-030 | 2026-11-22 |
+
+## Other tools
+| Page | Why we read it | Cited in | Checked |
+|---|---|---|---|
+| [git CLI conventions (gitcli)](https://git-scm.com/docs/gitcli) | Abbreviated long options | ISS-009 | to verify |
+| [JMESPath built-in functions](https://jmespath.org/specification.html#built-in-functions) | No `to_lower()` | ISS-013 | to verify |
+| [ripgrep guide](https://github.com/BurntSushi/ripgrep/blob/master/GUIDE.md) | `--pre` runs programs | ADR-031 | to verify |
+| [GNU sed manual](https://www.gnu.org/software/sed/manual/sed.html) | `e` command runs programs | ADR-031 | to verify |

@@ -86,6 +86,15 @@
   - exec/write flags in `rg` (`--pre`) and `sort` (`-o`, `--compress-program`)
 - Samir chose to make interpreters prompt again. That became **ADR-031** (supersedes ADR-030): `prices.azure.com`
   only, plus denies for those flags.
+- A second review showed that the `sort` denies could be bypassed (abbreviated long options, bundled short options).
+  So `sort` and `rg` were removed from allow, and their denies dropped (the ISS-009 lesson; ADR-031 "Corrected" note).
+
+## Addendum: reading list (2026-11-23)
+- Samir asked whether the doc links from session start get recorded. Only partly: pages cited in ADRs, notes or docs
+  were kept; pages only read were lost (the journal had no links).
+- Options: a journal section, a central reading list, or no change. Samir chose **a central reading list**.
+- Added `docs/reading-list.md`, seeded with all 103 doc pages already cited in the repo (by topic, with where each is
+  cited and when it was last checked). `/session-end` now has a reading-list step (step 6).
 
 ## Lab state at end of session
 - Running VMs: none · vCPU usage: 0 of 33 · Anything billing: nothing. The November total, €13.18, came from
