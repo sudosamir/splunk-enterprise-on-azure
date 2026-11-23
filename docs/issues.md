@@ -19,6 +19,8 @@ Problems we hit, why they happened, how we fixed them, and what to remember. New
 | [ISS-012](#iss-012-b-series-v1-sizes-notavailableforsubscription-despite-bs-quota-10) | 2026-11-22 | 1 | Azure VM sizes / quota | B-series v1 `NotAvailableForSubscription` despite BS quota 10 | Resolved |
 | [ISS-013](#iss-013-jmespath-has-no-to_lower-in-az---query) | 2026-11-22 | 1 | az CLI | JMESPath has no `to_lower()` in `--query` | Resolved |
 | [ISS-014](#iss-014-az-consumption-usage-list-returns-no-cost-data) | 2026-11-22 | 1 | az CLI (Cost Management) | `az consumption usage list` returns no cost data | Workaround |
+| [ISS-015](#iss-015-tailnet-policy-save-rejected-test-placeholder-kept-its-angle-brackets) | 2026-11-23 | 1 | Tailscale (policy file) | Policy save rejected: test placeholder kept its angle brackets | Resolved |
+| [ISS-016](#iss-016-gw-01-vm-agent-unresponsive-after-the-private-ip-change-mana-vf-eth1-got-an-ip) | 2026-11-23 | 1 | Azure VM / MANA / guest networking | `gw-01` agent unresponsive after the private-IP change; MANA VF `eth1` got an IP | Open |
 
 > Dates: these seven came up during the 2026-11-20/21 planning sessions; exact day per issue was not recorded.
 
@@ -507,3 +509,118 @@ resource inventory.
 - `az consumption usage`: <https://learn.microsoft.com/en-us/cli/azure/consumption/usage> (URL to verify)
 - Usage details best practices (legacy vs modern records): <https://learn.microsoft.com/en-us/azure/cost-management-billing/automate/usage-details-best-practices> (URL to verify)
 - Cost Management Query API: <https://learn.microsoft.com/en-us/rest/api/cost-management/query/usage> (URL to verify)
+
+---
+
+## ISS-015: Tailnet policy save rejected: test placeholder kept its angle brackets
+
+- **Date:** 2026-11-23 · **Phase:** 1 · **Component:** Tailscale (policy file) · **Status:** Resolved
+
+### Symptom
+Tailscale admin console › Access controls › JSON editor › Save:
+```
+Error: test(s) failed
+test(s) failed for user: <you@example.com>
+    [acl test error]: address "tag:subnet-router:22" (protocol "tcp"): want: Accept, got: Drop
+```
+(The real login email, still inside angle brackets, is redacted here.)
+
+### Environment
+`console.tailscale.com`, Personal (Free) plan, brand-new tailnet with no devices. Policy pasted from
+[`infra/tailscale/policy.hujson`](../infra/tailscale/policy.hujson) ([ADR-032](decisions.md#adr-032-tailnet-policy-tagged-subnet-router-least-privilege-grants-auto-approved-routes)).
+
+### Root cause
+The repo file uses `<admin-email>` as a placeholder in 3 places in `tests`. Only the text inside the brackets was
+replaced, so the test user was literally `<…>`: an unknown user that matches no `autogroup:member` grant, so every
+"accept" assertion got Drop. Test 1 (deny only) passed trivially for the same reason.
+
+### Fix
+```
+# console only (never in the repo): remove the brackets in all 3 places in "tests"
+"<admin-email>:22"        ->  "you@example.com:22"
+"src": "<admin-email>"    ->  "src": "you@example.com"
+```
+The repo file's header comment now says to drop the brackets and points to this issue.
+
+### Verification
+"Saved tailnet policy file": both tests pass. Test 2 (accept `tag:subnet-router:22`) passing shows that tags resolve
+without any tagged device, so test 1 proves that a grants-only policy is deny by default (ADR-032 consequence).
+
+### Lesson
+Say "replace including the brackets" for placeholders. Pair every deny test with an accept test: the accept test
+caught this; a deny-only test would have passed silently.
+
+### Sources
+- Tailscale policy syntax (`tests`): <https://tailscale.com/kb/1337/policy-syntax> (verified 2026-11-23 via docs-verifier)
+
+---
+
+## ISS-016: gw-01 VM agent unresponsive after the private-IP change; MANA VF eth1 got an IP
+
+- **Date:** 2026-11-23 · **Phase:** 1 · **Component:** Azure VM / MANA / guest networking · **Status:** Open
+
+### Symptom
+- Portal Run Command (RunShellScript, [`infra/tailscale/gw-01-bootstrap.sh`](../infra/tailscale/gw-01-bootstrap.sh)):
+  "Script execution in progress..." for 22 minutes. Activity log: "Run Command on Virtual Machine" Started / Accepted
+  (HTTP 202) at 19:41:57 UTC, then **Failed** at 20:04:13 UTC, 2 s after our deallocate. The portal then showed
+  "Script execution complete" with **empty output**.
+- `az vm get-instance-view` at 19:55 UTC (the portal had shown Agent status Ready, version 2.16, at about 19:40):
+  ```
+  "agent": "Not Ready", "agentMsg": "VM Agent is unresponsive.", "extensions": [], "handlers": null
+  ```
+- Serial log (boot diagnostics), cloud-init network table and kernel messages, per boot:
+  ```
+  boot 1 (19:29 UTC, created, IP .4):     eth0 10.10.5.4/24    eth1 (no address)          agent Ready
+  boot 2 (19:36 UTC, after the IP change): eth0 10.10.5.10/24   eth1 10.10.5.10/24          agent Ready once, then unresponsive
+  boot 3 (20:14 UTC, started by Samir):   eth0 10.10.5.10/24   eth1 10.10.5.10/24          agent never Ready (still "Not Ready" 7 min after boot)
+  boots 2 and 3, routes: 0.0.0.0/0 and 168.63.129.16/32 via 10.10.5.1 on eth1 (listed first) and on eth0
+  every boot: "hv_netvsc ... eth0: Data path switched to VF: eth1" / "switched from VF" / "mana ... Link DOWN" / "Link ACTIVE"
+  ```
+- Resource health: the IP change was a full **"Stopping and deallocating"** (23:36:14 GMT+4) then **"Started"**
+  (23:36:24), not a guest reboot. After the failed Run Command: "Unavailable: Provisioning failure ... guest operating
+  system issues or incorrect user run scripts" (00:04:12–00:14:39 GMT+4).
+
+### Environment
+`gw-01`: Standard_D2s_v6 (accelerated networking required: MANA), `resf:rockylinux-x86_64:9-base` 9.9.20261112,
+kernel 5.14.0-741.22.1.el9_9, cloud-init 24.4-8.el9_8.1.rocky.0.1, WALinuxAgent 2.16, Trusted launch
+(Secure Boot, vTPM). Private IP changed dynamic .4 → static .10 on the NIC (portal; see
+[build log entry 6](../infra/azure/portal-build-log.md)).
+
+### Root cause
+Suspected, not verified:
+- Since the IP change, every boot puts an IP on the MANA VF (`eth1`). On Azure the VF shares eth0's MAC and carries
+  traffic transparently under the synthetic NIC; it must stay unconfigured (ADR-025 first-boot check). With `eth1`
+  holding the preferred routes (including the WireServer 168.63.129.16), traffic is blackholed whenever the data path
+  leaves the VF, so the agent can't report and Run Command never gets a handler.
+- Boot 1 was correct and boots 2–3 are not, so something was **saved in the guest** after boot 1 and survives
+  deallocate/start. Candidates: (a) cloud-init re-rendered the network config after the IP change, matching only by
+  MAC (shared by eth0 and eth1); (b) a NetworkManager profile; (c) a missing or ineffective udev "unmanaged" rule
+  (azure-vm-utils). Not inspected inside the guest yet.
+- Daily deallocate/start is the same cycle as the IP change, so this would recur every session until fixed.
+
+### Fix
+None yet. `gw-01` deallocated (2026-11-24, after boot 3). Next session:
+1. docs-verifier: Microsoft guidance for MANA / accelerated networking on RHEL-family images with cloud-init and
+   NetworkManager (how the VF is kept unmanaged; known issues after IP changes).
+2. In-guest evidence without the agent: serial console (needs boot diagnostics, on) through GRUB, e.g. a one-off
+   kernel argument to reach a root shell, because `labadmin` has no password. Collect: `ip -br addr`, `ip route`,
+   `nmcli -f NAME,DEVICE,FILENAME connection show`, the NetworkManager profile directories, `rpm -q azure-vm-utils`,
+   the udev rules, cloud-init's network rendering in `/var/log/cloud-init.log`.
+3. Fix it in the guest config so it survives the daily deallocate/start; then re-run `gw-01-bootstrap.sh`.
+Fallback: delete and recreate `gw-01` with 10.10.5.10 set at creation (`az vm create --private-ip-address`; the
+portal wizard can't), then still test a deallocate/start before trusting it.
+
+### Verification
+Pending.
+
+### Lesson
+A portal private-IP change is a deallocate/start and can change guest networking. On MANA sizes, check that the VF has
+no IP (`ip -br addr`, or the cloud-init table in the serial log) after every start before relying on the agent. Set
+static IPs at creation when the tool allows it.
+
+### Sources
+- Static private IP (portal path; the VM restarts): <https://learn.microsoft.com/en-us/azure/virtual-network/ip-services/virtual-networks-static-private-ip> (verified 2026-11-23)
+- Boot diagnostics / serial console prerequisites: <https://learn.microsoft.com/en-us/azure/virtual-machines/boot-diagnostics>, <https://learn.microsoft.com/en-us/troubleshoot/azure/virtual-machines/linux/serial-console-linux> (verified 2026-11-23)
+- Accelerated networking overview: <https://learn.microsoft.com/en-us/azure/virtual-network/accelerated-networking-overview> (verified 2026-11-22)
+- MANA overview: <https://learn.microsoft.com/en-us/azure/virtual-network/accelerated-networking-mana-overview> (verified 2026-11-22)
+- How accelerated networking works in Linux VMs: <https://learn.microsoft.com/en-us/azure/virtual-network/accelerated-networking-how-it-works> (URL to verify)

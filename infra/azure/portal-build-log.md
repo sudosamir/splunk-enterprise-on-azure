@@ -26,11 +26,12 @@ Planned order:
 2. ~~Resource group `rg-splunklab-gwc` (ADR-022)~~ done, see entry 2
 3. ~~VNet `vnet-splunklab-gwc` + subnets (note the *private subnet* / default outbound setting)~~ done, see entry 3
 4. ~~NSGs per subnet + rules + subnet associations~~ done, see entry 4
-5. Private DNS zone `splunklab.internal` + VNet link with autoregistration (ADR-029), just before `gw-01` so it
-   registers itself
-6. `gw-01`: image `resf:rockylinux-x86_64:9-base` (Gen2, ADR-025; record the exact version; Marketplace terms
+5. ~~Private DNS zone `splunklab.internal` + VNet link with autoregistration (ADR-029), just before `gw-01` so it
+   registers itself~~ done, see entry 5
+6. ~~`gw-01`: image `resf:rockylinux-x86_64:9-base` (Gen2, ADR-025; record the exact version; Marketplace terms
    accepted at Create), size **D2s_v6** (ADR-026), NIC/static IP 10.10.5.10, NIC NSG None, public IP `pip-gw-01`
-   (ADR-023), tags, auto-shutdown with notification (ADR-027)
+   (ADR-023), tags~~ built, see entry 6. Open: auto-shutdown with notification (ADR-027) and the Tailscale bootstrap
+   (blocked by ISS-016)
 7. NAT gateway `ng-splunklab-gwc` + `pip-ng-splunklab-gwc` on the Splunk subnets (ADR-023): just before the first
    Splunk VM (Phase 2), because it bills 24/7 from creation
 
@@ -184,3 +185,105 @@ Planned order:
   ```
   (5 keys = the 4 ADR-022 tags + `created-on`; `False` = subnet still private after the association.)
 - Cost: free.
+
+### 5. Private DNS zone: splunklab.internal (+ VNet link)
+- Date: 2026-11-23 · Phase: 1 · Related ADR: ADR-029
+- Blade / path: Portal › top search bar "Private DNS zones" › **Network foundation › DNS › Private DNS zones** ›
+  + Create. The wizard has the tabs Basics, Private DNS Zone Editor, **Virtual Network Links**, Tags, Review + Create.
+  Link afterwards: zone › Virtual Network Links › + Add.
+
+| Tab / pane | Setting | Value | Why / default? |
+|---|---|---|---|
+| Basics | Subscription / Resource group | Samir / `rg-splunklab-gwc` | ADR-003, ADR-022 |
+| Basics | Name | `splunklab.internal` | ADR-029 (two labels, no `.local`) |
+| Basics | Resource group location | (Europe) Germany West Central, read-only | The zone itself is `global` |
+| Private DNS Zone Editor | none | Skipped | Autoregistration creates the VM records |
+| Virtual Network Links | none | Skipped by mistake; link added afterwards (below) | Next time: add the link here, in the same deployment |
+| Tags | owner / project / env / role | `samir` / `splunk-lab` / `lab` / `network` | ADR-022 |
+| Add link | Link name | `link-vnet-splunklab-gwc` | Our naming choice (ADR-022 has no rule for links) |
+| Add link | Subscription / Virtual network | Samir / `vnet-splunklab-gwc (rg-splunklab-gwc)` | "I know the resource ID" left unchecked |
+| Add link | Enable auto registration | **On** | ADR-029: VMs register their own A records |
+| Add link | Enable fallback to internet | Off (greyed out) | ResolutionPolicy applies to Private Link zones only |
+| Add link | Tags | **No field in the form**: added with the CLI (below) | ADR-022 |
+
+- Link tags (laptop WSL, mutating, free). `Merge` keeps the policy's `created-on`; `Replace` would drop it:
+  ```
+  $ LINK_ID=$(az network private-dns link vnet show -g rg-splunklab-gwc -z splunklab.internal \
+      -n link-vnet-splunklab-gwc --subscription "Samir" --query id -o tsv)
+  $ az tag update --resource-id "$LINK_ID" --operation Merge \
+      --tags owner=samir project=splunk-lab env=lab role=network \
+      --subscription "Samir" --query properties.tags -o json
+  ```
+- Verification (laptop WSL, read-only):
+  ```
+  $ az network private-dns zone list -g rg-splunklab-gwc --subscription "Samir" \
+      --query "[].{name:name, state:provisioningState, records:numberOfRecordSets, links:numberOfVirtualNetworkLinks, linksAutoreg:numberOfVirtualNetworkLinksWithRegistration}" -o table
+  $ az network private-dns link vnet list -g rg-splunklab-gwc -z splunklab.internal --subscription "Samir" \
+      --query "[].{name:name, autoreg:registrationEnabled, linkState:virtualNetworkLinkState, provisioning:provisioningState, tags:tags}" -o json
+  ```
+  Zone: `Succeeded`, location `global`, 1 record set (`@` SOA), the 4 tags + `created-on`, no stray spaces.
+  Link: `registrationEnabled: true`, `Completed` / `Succeeded`, to `vnet-splunklab-gwc`, 5 tags after the merge.
+- Cost: ~$0.50/month per zone + $0.40 per million queries (ADR-029); the zone bills from creation.
+- Terraform resources: `azurerm_private_dns_zone`, `azurerm_private_dns_zone_virtual_network_link`
+  (`registration_enabled = true`) (TODO (phase 6): verify names and arguments)
+
+### 6. Virtual machine: gw-01 (+ pip-gw-01, NIC, OS disk)
+- Date: 2026-11-23 · Phase: 1 · Related ADR: ADR-022, ADR-023, ADR-024, ADR-025, ADR-026, ADR-027, ADR-032
+- Blade / path: Portal › Virtual machines › + Create › Azure virtual machine. The portal opened its **preview
+  Create-VM experience** (banner "This is a preview of a new Create-VM experience"); tabs Basics, Disks, Networking,
+  Management, Monitoring, Advanced, Tags, Review + create. Static IP afterwards: VM › Networking › network interface
+  (`gw-01297`) › Settings › IP configurations › ipconfig1.
+- **Status: built, but the Tailscale bootstrap is blocked by [ISS-016](../../docs/issues.md)** (VM agent unresponsive
+  since the IP change). Deallocated 2026-11-24.
+
+| Tab / pane | Setting | Value | Why / default? |
+|---|---|---|---|
+| Basics | Subscription / Resource group | Samir / `rg-splunklab-gwc` | ADR-003, ADR-022 |
+| Basics | Virtual machine name / Region | `gw-01` / (Europe) Germany West Central | ADR-022 (hostname = VM name), ADR-002 |
+| Basics | Availability options | No infrastructure redundancy required | Single router; zones add nothing |
+| Basics | Security type | Trusted launch: Secure Boot on, vTPM on, integrity monitoring off | Default; the image reports `TrustedLaunchSupported` |
+| Basics | Image | See all images › search `rocky` › card **"Rocky Linux for x86_64 (AMD64) - Official"** (The Rocky Enterprise Software Foundation, Free) › Select ⌄ › **"Rocky Linux 9 - x64 Gen 2"** = `resf:rockylinux-x86_64:9-base` | ADR-025. The portal pre-selects Ubuntu. Third-party "Rocky Linux" cards add €0.016–0.031/h software fees |
+| Basics | VM architecture / Azure Spot | x64 / off | |
+| Basics | Size | `Standard_D2s_v6` (2 vCPU, 8 GiB) | ADR-026. Portal: $88.33/month if run 24/7 (= $0.121/h) |
+| Basics | Authentication | SSH public key · username `labadmin` · "Use existing public key": `~/.ssh/splunk-lab.pub` | ADR-022. Dedicated lab key (ed25519, passphrase), created 2026-11-23; not the personal or academy key |
+| Basics | Public inbound ports | **None** (portal default: "Allow selected ports: SSH (22)") | ADR-024: no SSH from the internet |
+| Disks | OS disk size / type | Image default (10 GiB) / **Standard SSD (LRS)** (portal default: Premium SSD) | Policy: Standard SSD only. Billed as the 16 GiB tier: $1.20/month (Premium: $3.12) |
+| Disks | Delete with VM / Encryption at host | On / off (greyed: "not registered for the selected subscription") | |
+| Disks | Disk controller type | NVMe (shown on Review + create) | Required by D2s_v6 |
+| Networking | Virtual network / Subnet | `vnet-splunklab-gwc` / `snet-access` (10.10.5.0/24) | ADR-022 |
+| Networking | Public IP | Create new: `pip-gw-01`, Standard, IPv4, Static, Regional, **No Zone** | ADR-023. $3.65/month. No routing-preference field in the preview dialog (verified: `ipTags: []` = Microsoft network) |
+| Networking | NIC network security group | **None** | ADR-024: the subnet has `nsg-access` (the portal's note recommends exactly that) |
+| Networking | Delete public IP and NIC when VM is deleted | On | No orphaned IP that keeps billing |
+| Networking | Accelerated networking / Load balancing | On (greyed: "This size requires accelerated networking") / None | MANA (ADR-025) |
+| Networking | Private IP | No field in the wizard: Azure assigned 10.10.5.4 (dynamic) | Changed after Create (last row) |
+| Management | Defender, managed identity, Entra ID login, backup, site recovery, periodic assessment, hotpatch | Defaults / off | |
+| Management | Patch orchestration / IMDS + WireServer enforcement | Image default / Disabled (defaults) | |
+| Management | **Auto-shutdown** | **Off for now** (Samir's choice) | ADR-027 still applies: add it on VM › Operations › Auto-shutdown before relying on `gw-01` unattended |
+| Monitoring | Alerts / Boot diagnostics / OS guest diagnostics / health monitoring | Off / **On (managed storage account, free)** / off / off | The serial log diagnosed ISS-016 |
+| Advanced | Extensions, VM applications, custom data (cloud-init), capacity reservation | None | ADR-024: no secrets in custom data |
+| Tags | owner / project / env / role | `samir` / `splunk-lab` / `lab` / **`gateway`**, each "All resources selected" | ADR-022 (`role=gateway` is our value for `gw-01` and everything created with it) |
+| Review + create | Terms | Warning "Unable to retrieve prices and legal terms"; Create still accepted the `resf` Marketplace terms (plan `9-base` on the VM) | ADR-025 |
+| After Create | NIC › IP configurations › ipconfig1 | Assignment **Static**, **10.10.5.10** (was 10.10.5.4 Dynamic). Save commits (Apply stays greyed) | ADR-022. Never set the IP inside the OS. **Azure deallocates and starts the VM** (Resource health); see ISS-016 |
+
+- Verification (laptop WSL, read-only; queries never print the public IP):
+  ```
+  $ az vm show -d -g rg-splunklab-gwc -n gw-01 --subscription "Samir" \
+      --query "{power:powerState, privateIp:privateIps, size:hardwareProfile.vmSize, image:storageProfile.imageReference, diskController:storageProfile.diskControllerType, osDiskType:storageProfile.osDisk.managedDisk.storageAccountType, security:securityProfile, bootDiag:diagnosticsProfile.bootDiagnostics.enabled, plan:plan, tags:tags}" -o json
+  $ az network public-ip show -g rg-splunklab-gwc -n pip-gw-01 --subscription "Samir" \
+      --query "{sku:sku.name, tier:sku.tier, alloc:publicIPAllocationMethod, zones:zones, ipTags:ipTags}" -o json
+  $ az network private-dns record-set a list -g rg-splunklab-gwc -z splunklab.internal --subscription "Samir" \
+      --query "[].{name:name, ip:aRecords[0].ipv4Address, autoreg:isAutoRegistered}" -o table
+  ```
+  - Image `resf` / `rockylinux-x86_64` / `9-base`, **exactVersion `9.9.20261112`**; plan `9-base` / `resf`.
+  - TrustedLaunch, Secure Boot and vTPM true; NVMe; `StandardSSD_LRS`, delete option Delete; boot diagnostics on;
+    VM tags = the 4 + `created-on`.
+  - `pip-gw-01`: Standard, Static, Regional, no zone, `ipTags: []`.
+  - DNS autoregistration: `gw-01` → 10.10.5.4 (TTL 10) after Create, **→ 10.10.5.10 after the IP change**
+    (verified: the record follows a private-IP change).
+  - Portal Properties after the IP change: Agent status Ready, version 2.16 (later unresponsive: ISS-016); OS rocky 9.9.
+  - TODO (phase 1): check the tags on the NIC, OS disk and `pip-gw-01` (the `az resource list` check was not run).
+- Cost: compute $0.121/h while running; OS disk ~$1.20/month and `pip-gw-01` $3.65/month while they exist.
+- Terraform resources: `azurerm_linux_virtual_machine` (`source_image_reference` + `plan`, `secure_boot_enabled`,
+  `vtpm_enabled`, `disk_controller_type`), `azurerm_network_interface` (set `private_ip_address_allocation = "Static"`
+  and `10.10.5.10` **at creation**, which avoids the IP-change deallocate/start), `azurerm_public_ip`,
+  `azurerm_marketplace_agreement` (TODO (phase 6): verify names and arguments)

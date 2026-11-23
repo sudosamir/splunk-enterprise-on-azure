@@ -1,6 +1,6 @@
 # Cost and budgets
 
-> Verified on: Azure (Germany West Central), 2026-11-22 · Status: Draft
+> Verified on: Azure (Germany West Central), 2026-11-23 · Status: Draft
 
 ## What it is
 - What keeps billing in Azure, and how a Cost Management **budget** warns you when spend runs away.
@@ -35,7 +35,7 @@ Our budget `budget-splunklab-monthly`: subscription scope (no filter), €50/mon
 | Alert type | Measures | Fires when |
 |---|---|---|
 | **Actual** | Spend already recorded this month | Recorded spend crosses the threshold: confirms damage |
-| **Forecasted** | Projected end-of-month total at the current rate | The projection crosses the threshold: early warning |
+| **Forecasted** | Projected end-of-month total from recent history (linear regression) | The projection crosses the threshold: early warning |
 
 ```bash
 # laptop (WSL), read-only: anything not deallocated?
@@ -53,6 +53,9 @@ curl -sG https://prices.azure.com/api/retail/prices \
 ## Gotchas
 - An OS shutdown from inside the VM = **Stopped (allocated) = still billed**. Use the portal *Stop* button or `az vm deallocate`.
 - Budgets **never stop anything**. Cost data lags 8–24 h, and budgets are evaluated every 24 h.
+- The **forecast lags changes**: it extrapolates the last 28 days and doesn't know you deleted anything. Real example
+  (Nov 2026): €21.50 forecast vs €13.18 actual, with nothing billing after the pre-lab RGs were deleted. After a Create
+  it rises only once real cost arrives. Read **actual** month-to-date; the forecast alert warns of trends, not single Creates.
 - Sponsorship, Azure for Students and classic CSP subscriptions have **no Cost Management**. Ours (Plan: Azure Plan) works.
 - The global Cost Management page may open at the **Tenant Root Group** scope. Start from the subscription instead.
 - After the budget's **expiration date**, alerts stop silently.
@@ -68,6 +71,7 @@ curl -sG https://prices.azure.com/api/retail/prices \
 ## Official docs
 - VM states and billing: <https://learn.microsoft.com/en-us/azure/virtual-machines/states-billing>
 - Create and manage budgets: <https://learn.microsoft.com/en-us/azure/cost-management-billing/costs/tutorial-acm-create-budgets>
+- Cost analysis and forecast model (verified 2026-11-23): <https://learn.microsoft.com/en-us/azure/cost-management-billing/costs/quick-acm-cost-analysis>
 - Understand Cost Management data (supported offers): <https://learn.microsoft.com/en-us/azure/cost-management-billing/costs/understand-cost-mgt-data>
 - NAT gateway pricing: <https://azure.microsoft.com/en-us/pricing/details/azure-nat-gateway/>
 - IP address pricing: <https://azure.microsoft.com/en-us/pricing/details/ip-addresses/>

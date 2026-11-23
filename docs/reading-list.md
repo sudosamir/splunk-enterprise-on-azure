@@ -46,8 +46,9 @@ journals, and to see when we last checked it.
 |---|---|---|---|
 | [vCPU quotas](https://learn.microsoft.com/en-us/azure/virtual-machines/quotas) | Regional and family quotas | ADR-004, [azure-environment.md](azure-environment.md) | 2026-11-21 |
 | [VM states and billing](https://learn.microsoft.com/en-us/azure/virtual-machines/states-billing) | Stopped vs deallocated | ADR-001, ADR-027, [cost-and-budgets](../notes/azure/cost-and-budgets.md) | 2026-11-22 |
-| [Create and manage budgets](https://learn.microsoft.com/en-us/azure/cost-management-billing/costs/tutorial-acm-create-budgets) | Budgets only alert | [cost-and-budgets](../notes/azure/cost-and-budgets.md), [azure-environment.md](azure-environment.md) | 2026-11-22 |
-| [Understand Cost Management data](https://learn.microsoft.com/en-us/azure/cost-management-billing/costs/understand-cost-mgt-data) | Supported offers, data delay | [cost-and-budgets](../notes/azure/cost-and-budgets.md), [azure-environment.md](azure-environment.md) | 2026-11-22 |
+| [Create and manage budgets](https://learn.microsoft.com/en-us/azure/cost-management-billing/costs/tutorial-acm-create-budgets) | Budgets only alert; evaluated every 24 h; forecasted alerts | [cost-and-budgets](../notes/azure/cost-and-budgets.md), [azure-environment.md](azure-environment.md) | 2026-11-23 |
+| [Understand Cost Management data](https://learn.microsoft.com/en-us/azure/cost-management-billing/costs/understand-cost-mgt-data) | Supported offers; data delay (8–24 h MCA, up to 72 h pay-as-you-go) | [cost-and-budgets](../notes/azure/cost-and-budgets.md), [azure-environment.md](azure-environment.md) | 2026-11-23 |
+| [Cost analysis quickstart (forecast)](https://learn.microsoft.com/en-us/azure/cost-management-billing/costs/quick-acm-cost-analysis) | Forecast = linear regression over recent history | [cost-and-budgets](../notes/azure/cost-and-budgets.md) | 2026-11-23 |
 | [Cost Management overview](https://learn.microsoft.com/en-us/azure/cost-management-billing/costs/overview-cost-management) | What Cost Management does | [azure-environment.md](azure-environment.md) | 2026-11-21 |
 | [Cost Management pricing](https://azure.microsoft.com/en-us/pricing/details/cost-management/) | Cost Management itself is free | [azure-environment.md](azure-environment.md) | 2026-11-21 |
 | [NAT gateway pricing](https://azure.microsoft.com/en-us/pricing/details/azure-nat-gateway/) | ~$36.50/month | ADR-023, [cost-and-budgets](../notes/azure/cost-and-budgets.md) | 2026-11-22 |
@@ -76,8 +77,10 @@ journals, and to see when we last checked it.
 | [Name resolution for VMs](https://learn.microsoft.com/en-us/azure/virtual-network/virtual-networks-name-resolution-for-vms-and-role-instances) | Azure-provided DNS | ADR-029 | 2026-11-22 |
 | [Private DNS overview](https://learn.microsoft.com/en-us/azure/dns/private-dns-overview) | Private zones | ADR-029 | 2026-11-22 |
 | [Private DNS zone](https://learn.microsoft.com/en-us/azure/dns/private-dns-privatednszone) | Zone and VNet links | ADR-029 | 2026-11-22 |
-| [Private DNS autoregistration](https://learn.microsoft.com/en-us/azure/dns/private-dns-autoregistration) | VM records created automatically | ADR-029, [network.md](architecture/network.md) | 2026-11-22 |
-| [Private DNS FAQ](https://learn.microsoft.com/en-us/azure/dns/dns-faq-private) | Limits and behavior | ADR-029 | 2026-11-22 |
+| [Private DNS autoregistration](https://learn.microsoft.com/en-us/azure/dns/private-dns-autoregistration) | VM records created automatically | ADR-029, [network.md](architecture/network.md) | 2026-11-23 |
+| [Private DNS FAQ](https://learn.microsoft.com/en-us/azure/dns/dns-faq-private) | Limits and behavior; records come from Azure DHCP | ADR-029 | 2026-11-23 |
+| [Static private IP for a VM](https://learn.microsoft.com/en-us/azure/virtual-network/ip-services/virtual-networks-static-private-ip) | Portal path; "the VM ... will be restarted" | ISS-016, [build log 6](../infra/azure/portal-build-log.md) | 2026-11-23 |
+| [NIC IP addresses](https://learn.microsoft.com/en-us/azure/virtual-network/ip-services/virtual-network-network-interface-addresses) | Dynamic vs static; don't set the IP in the OS | (not cited) | 2026-11-23 |
 
 ## Azure: VMs, images and sizes
 | Page | Why we read it | Cited in | Checked |
@@ -88,8 +91,9 @@ journals, and to see when we last checked it.
 | [Generation 2 VMs](https://learn.microsoft.com/en-us/azure/virtual-machines/generation-2) | Gen2 requirement | ADR-025 | 2026-11-22 |
 | [NVMe interface: supported images](https://learn.microsoft.com/en-us/azure/virtual-machines/enable-nvme-interface) | v6/v7 need NVMe images | ADR-006, ADR-025 | 2026-11-22 |
 | [NVMe overview](https://learn.microsoft.com/en-us/azure/virtual-machines/nvme-overview) | NVMe vs SCSI | ADR-018 | 2026-11-21 |
-| [Accelerated networking](https://learn.microsoft.com/en-us/azure/virtual-network/accelerated-networking-overview) | MANA kernel table | ADR-025, [vm-images-and-sizes](../notes/azure/vm-images-and-sizes.md) | 2026-11-22 |
-| [MANA overview](https://learn.microsoft.com/en-us/azure/virtual-network/accelerated-networking-mana-overview) | New NIC hardware on v6 | ADR-025 | 2026-11-22 |
+| [Accelerated networking](https://learn.microsoft.com/en-us/azure/virtual-network/accelerated-networking-overview) | MANA kernel table | ADR-025, ISS-016, [vm-images-and-sizes](../notes/azure/vm-images-and-sizes.md) | 2026-11-22 |
+| [MANA overview](https://learn.microsoft.com/en-us/azure/virtual-network/accelerated-networking-mana-overview) | New NIC hardware on v6 | ADR-025, ISS-016 | 2026-11-22 |
+| [How accelerated networking works in Linux VMs](https://learn.microsoft.com/en-us/azure/virtual-network/accelerated-networking-how-it-works) | VF under the synthetic NIC (eth0/eth1) | ISS-016 | to verify |
 | [MANA on Linux](https://learn.microsoft.com/en-us/azure/virtual-network/accelerated-networking-mana-linux) | First-boot driver check | ADR-025 | 2026-11-22 |
 | [Azure Linux VM agent](https://learn.microsoft.com/en-us/azure/virtual-machines/extensions/agent-linux) | Agent *Ready* check | ADR-025 | 2026-11-22 |
 | [Dsv6 series](https://learn.microsoft.com/en-us/azure/virtual-machines/sizes/general-purpose/dsv6-series) | `gw-01` size | ADR-018, ADR-026, [vm-images-and-sizes](../notes/azure/vm-images-and-sizes.md) | 2026-11-22 |
@@ -102,9 +106,14 @@ journals, and to see when we last checked it.
 | [v6/v7 modernization overview](https://learn.microsoft.com/en-us/azure/virtual-machines/sizes/lifecycle/sizes-v6-v7-modernization-overview) | Moving to v6/v7 | ADR-026 | 2026-11-22 |
 | [Run Command (action)](https://learn.microsoft.com/en-us/azure/virtual-machines/linux/run-command) | Bootstrap without SSH | ADR-024 | 2026-11-21 |
 | [Run Command (managed)](https://learn.microsoft.com/en-us/azure/virtual-machines/linux/run-command-managed) | Managed variant | ADR-024 | 2026-11-21 |
-| [Serial console (Linux)](https://learn.microsoft.com/en-us/troubleshoot/azure/virtual-machines/linux/serial-console-linux) | Break-glass access | ADR-024 | 2026-11-21 |
+| [Serial console (Linux)](https://learn.microsoft.com/en-us/troubleshoot/azure/virtual-machines/linux/serial-console-linux) | Break-glass access; needs boot diagnostics + a password user | ADR-024, ISS-016 | 2026-11-23 |
+| [Boot diagnostics](https://learn.microsoft.com/en-us/azure/virtual-machines/boot-diagnostics) | Managed storage is not billed; serial log | ISS-016, [build log 6](../infra/azure/portal-build-log.md) | 2026-11-23 |
+| [Delete a VM and its resources](https://learn.microsoft.com/en-us/azure/virtual-machines/delete) | "Delete public IP and NIC when VM is deleted" | [build log 6](../infra/azure/portal-build-log.md) | 2026-11-23 |
+| [Trusted launch](https://learn.microsoft.com/en-us/azure/virtual-machines/trusted-launch) | Default for Gen2; Secure Boot needs signed boot chain | [build log 6](../infra/azure/portal-build-log.md) | 2026-11-23 |
+| [Trusted launch (portal)](https://learn.microsoft.com/en-us/azure/virtual-machines/trusted-launch-portal) | Wizard settings | (not cited) | 2026-11-23 |
+| [Create a VM in the portal (Windows quickstart)](https://learn.microsoft.com/en-us/azure/virtual-machines/windows/quick-create-portal) | Auto-shutdown fields in the wizard | (not cited) | 2026-11-23 |
 | [Custom data](https://learn.microsoft.com/en-us/azure/virtual-machines/custom-data) | Why not cloud-init secrets | ADR-024 | 2026-11-21 |
-| [Auto-shutdown a VM](https://learn.microsoft.com/en-us/azure/virtual-machines/auto-shutdown-vm) | Safety net | ADR-027, [azure-environment.md](azure-environment.md) | 2026-11-22 |
+| [Auto-shutdown a VM](https://learn.microsoft.com/en-us/azure/virtual-machines/auto-shutdown-vm) | Safety net | ADR-027, [azure-environment.md](azure-environment.md) | 2026-11-23 |
 | [DevTest Labs auto-shutdown](https://learn.microsoft.com/en-us/azure/devtest-labs/devtest-lab-auto-shutdown) | Notification options | ADR-027 | 2026-11-22 |
 | [Start/Stop VMs v2 (archived)](https://learn.microsoft.com/en-us/previous-versions/azure/functions/start-stop-vms/overview) | Rejected option | ADR-027 | 2026-11-22 |
 | [`az vm` reference](https://learn.microsoft.com/en-us/cli/azure/vm) | `deallocate`, `list -d` | ADR-027 | 2026-11-22 |
@@ -115,14 +124,30 @@ journals, and to see when we last checked it.
 ## Tailscale and WireGuard
 | Page | Why we read it | Cited in | Checked |
 |---|---|---|---|
-| [Subnet routers (KB 1019)](https://tailscale.com/kb/1019/subnets) | How `gw-01` works | ADR-012, ADR-017, ADR-024, ADR-028, [network.md](architecture/network.md) | 2026-11-22 |
+| [Subnet routers (KB 1019)](https://tailscale.com/kb/1019/subnets) | How `gw-01` works; routes under Machines › Subnets; firewalld masquerade | ADR-012, ADR-017, ADR-024, ADR-028, ADR-032, [network.md](architecture/network.md), [tailscale-tailnet-policy](../notes/linux/tailscale-tailnet-policy.md) | 2026-11-23 |
 | [Tailscale on an Azure Linux VM (KB 1142)](https://tailscale.com/kb/1142/cloud-azure-linux) | Install steps on Azure | ADR-012, ADR-024, ADR-028, ADR-029, [network.md](architecture/network.md) | 2026-11-22 |
 | [Azure reference architecture (KB 1314)](https://tailscale.com/kb/1314/azure-reference-architecture) | Patterns for Azure | ADR-012, ADR-024, [network.md](architecture/network.md), [azure-environment.md](azure-environment.md) | 2026-11-21 |
 | [Azure reference architecture (docs path)](https://tailscale.com/docs/reference/reference-architectures/azure) | Probably the same page at its newer path (to verify) | ADR-023, ADR-029, [outbound-and-private-subnets](../notes/azure/outbound-and-private-subnets.md) | 2026-11-22 |
 | [Firewall ports (KB 1082)](https://tailscale.com/kb/1082/firewall-ports) | 443, 3478/UDP, 41641/UDP | ADR-012, ADR-023, ADR-024, [network.md](architecture/network.md) | 2026-11-21 |
 | [Connection types (KB 1257)](https://tailscale.com/kb/1257/connection-types) | Direct vs relayed (DERP) | ADR-023 | 2026-11-21 |
 | [Hard NAT issues](https://tailscale.com/docs/reference/troubleshooting/network-configuration/hard-nat-issues) | Why a NAT gateway forces relays | ADR-023 | 2026-11-21 |
-| [Auth keys (KB 1085)](https://tailscale.com/kb/1085/auth-keys) | One-off tagged key | ADR-024 | 2026-11-21 |
+| [Auth keys (KB 1085)](https://tailscale.com/kb/1085/auth-keys) | One-off tagged key; 1–90 days | ADR-024, ADR-032, [tailscale-tailnet-policy](../notes/linux/tailscale-tailnet-policy.md) | 2026-11-23 |
+| [Tags (KB 1068)](https://tailscale.com/kb/1068/tags) | `tagOwners`; tagged devices lose user identity | ADR-032, [network.md](architecture/network.md), [tailscale-tailnet-policy](../notes/linux/tailscale-tailnet-policy.md) | 2026-11-23 |
+| [Key expiry (KB 1028)](https://tailscale.com/kb/1028/key-expiry) | Off by default for tagged devices | ADR-032, [tailscale-tailnet-policy](../notes/linux/tailscale-tailnet-policy.md) | 2026-11-23 |
+| [Ephemeral nodes (KB 1111)](https://tailscale.com/kb/1111/ephemeral-nodes) | Removed 30–60 min after last activity | ADR-032, [tailscale-tailnet-policy](../notes/linux/tailscale-tailnet-policy.md) | 2026-11-23 |
+| [Policy syntax (KB 1337)](https://tailscale.com/kb/1337/policy-syntax) | `tagOwners`, `autoApprovers`, `tests` | ADR-032, ISS-015, [network.md](architecture/network.md), [tailscale-tailnet-policy](../notes/linux/tailscale-tailnet-policy.md) | 2026-11-23 |
+| [Grants (KB 1324)](https://tailscale.com/kb/1324/grants) | Preferred over legacy ACLs | ADR-032, [tailscale-tailnet-policy](../notes/linux/tailscale-tailnet-policy.md) | 2026-11-23 |
+| [Grants syntax (KB 1538)](https://tailscale.com/kb/1538/grants-syntax) | `ip` field, CIDR `dst`, `autogroup:self` | ADR-032, [network.md](architecture/network.md), [tailscale-tailnet-policy](../notes/linux/tailscale-tailnet-policy.md) | 2026-11-23 |
+| [ACLs (KB 1018)](https://tailscale.com/kb/1018/acls) | Default allow-all; no `acls` section = allow-all | ADR-032, [tailscale-tailnet-policy](../notes/linux/tailscale-tailnet-policy.md) | 2026-11-23 |
+| [ACL samples (KB 1192)](https://tailscale.com/kb/1192/acl-samples) | Default policy example | (not cited) | 2026-11-23 |
+| [Tailscale SSH (KB 1193)](https://tailscale.com/kb/1193/tailscale-ssh) | Removing the `ssh` section disables it | ADR-032 | 2026-11-23 |
+| [Grants examples](https://tailscale.com/docs/reference/examples/grants) | Grants-only policies | (not cited) | 2026-11-23 |
+| [ACL policy examples](https://tailscale.com/docs/reference/examples/acls) | Legacy syntax examples | (not cited) | 2026-11-23 |
+| [Access control](https://tailscale.com/docs/features/access-control) | Overview | (not cited) | 2026-11-23 |
+| [Device visibility (KB 1087)](https://tailscale.com/kb/1087/device-visibility) | Who sees which devices | (not cited) | 2026-11-23 |
+| [Install on Linux (KB 1031)](https://tailscale.com/kb/1031/install-linux) | Install script covers RHEL derivatives | (not cited) | 2026-11-23 |
+| [Tailscale package repos](https://pkgs.tailscale.com/stable/) | `rhel/9` dnf repo | [gw-01-bootstrap.sh](../infra/tailscale/gw-01-bootstrap.sh) | 2026-11-23 |
+| [Tailscale pricing](https://tailscale.com/pricing) | Personal plan: 6 users, 50 tagged resources | (not cited) | 2026-11-23 |
 | [Site-to-site (KB 1214)](https://tailscale.com/kb/1214/site-to-site) | SNAT off, for later | ADR-028 | 2026-11-22 |
 | [WireGuard protocol](https://www.wireguard.com/protocol/) | What Tailscale is built on | ADR-024 | 2026-11-21 |
 

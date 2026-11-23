@@ -14,7 +14,7 @@ Status: **Draft** (not yet reviewed) · **Reviewed** (Samir confirmed).
 | Topic | File | Status | Last verified |
 |---|---|---|---|
 | Outbound access and private subnets | [`azure/outbound-and-private-subnets.md`](azure/outbound-and-private-subnets.md) | Draft | 2026-11-21 |
-| Cost and budgets | [`azure/cost-and-budgets.md`](azure/cost-and-budgets.md) | Draft | 2026-11-22 |
+| Cost and budgets | [`azure/cost-and-budgets.md`](azure/cost-and-budgets.md) | Draft | 2026-11-23 |
 | Network security groups (NSGs) | [`azure/nsg.md`](azure/nsg.md) | Draft | 2026-11-21 |
 | VM images and sizes | [`azure/vm-images-and-sizes.md`](azure/vm-images-and-sizes.md) | Draft | 2026-11-22 |
 | *(planned, Phase 1: vnet-subnets, run-command, private-dns, …)* | | | |
@@ -22,4 +22,5 @@ Status: **Draft** (not yet reviewed) · **Reviewed** (Samir confirmed).
 ## Linux (`notes/linux/`)
 | Topic | File | Status | Last verified |
 |---|---|---|---|
-| *(none yet; Phase 1–2: tailscale-subnet-router, splunk-os-prep (THP, ulimits, systemd), firewalld, …)* | | | |
+| Tailscale tailnet policy (tags, grants, auto-approvers, tests) | [`linux/tailscale-tailnet-policy.md`](linux/tailscale-tailnet-policy.md) | Draft | 2026-11-23 |
+| *(planned, Phase 1–2: tailscale-subnet-router, splunk-os-prep (THP, ulimits, systemd), firewalld, …)* | | | |

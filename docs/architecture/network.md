@@ -90,8 +90,12 @@ Sources (verified 2026-11-21):
 
 ## Tailscale design
 - `gw-01` runs Tailscale as a **subnet router** advertising `10.10.0.0/16,168.63.129.16/32` (the /32 carries DNS
-  queries to Azure DNS, ADR-029), with `--accept-dns=false` on `gw-01` itself. The routes are approved in the
-  Tailscale admin console.
+  queries to Azure DNS, ADR-029), with `--accept-dns=false` on `gw-01` itself. The routes are auto-approved by the
+  tailnet policy (`autoApprovers`, ADR-032); check them under Machines › `gw-01` › Subnets.
+- Tailnet policy ([ADR-032](../decisions.md#adr-032-tailnet-policy-tagged-subnet-router-least-privilege-grants-auto-approved-routes),
+  [`infra/tailscale/policy.hujson`](../../infra/tailscale/policy.hujson)): `gw-01` is tagged `tag:subnet-router`.
+  Grants are least privilege: Samir's own devices reach each other, `10.10.0.0/16`, Azure DNS on port 53, and
+  `gw-01` on SSH. The tag has no outbound grant, and save-time `tests` assert that.
 - Linux prerequisites: `net.ipv4.ip_forward = 1` (and the IPv6 equivalent) in `/etc/sysctl.d/99-tailscale.conf`;
   check firewalld masquerade (KB 1019). Azure NIC IP forwarding stays **off** while SNAT is on; enable it only if
   forwarded traffic fails (ADR-028).
@@ -117,6 +121,8 @@ Sources (verified 2026-11-21):
 2. **DNS for tailnet clients: decided** ([ADR-029](../decisions.md#adr-029-dns-azure-private-dns-zone-splunklabinternal-with-autoregistration)):
    advertise 168.63.129.16/32 and set split DNS `splunklab.internal` → 168.63.129.16. Tailscale documents this path
    for `internal.cloudapp.net`, not for custom private zones, so it is tested at the `gw-01` build.
+   Configured 2026-11-23: Tailscale console › DNS › Nameservers › Custom `168.63.129.16`, "Restrict to domain"
+   `splunklab.internal`; MagicDNS on. Test pending (`gw-01` not joined yet: ISS-016).
 3. **Single router** = single point of failure. Acceptable for a lab; a second router (HA) is not needed.
 
 Sources:
@@ -124,6 +130,8 @@ Sources:
 - Azure Linux VM guide: <https://tailscale.com/kb/1142/cloud-azure-linux>
 - Azure reference architecture: <https://tailscale.com/kb/1314/azure-reference-architecture>
 - Firewall ports: <https://tailscale.com/kb/1082/firewall-ports>
+- Tags: <https://tailscale.com/kb/1068/tags> · Grants syntax: <https://tailscale.com/kb/1538/grants-syntax> ·
+  Policy syntax (`autoApprovers`, `tests`): <https://tailscale.com/kb/1337/policy-syntax> (verified 2026-11-23)
 
 ## Outbound internet (decided: ADR-023)
 VMs need outbound for `dnf`, Splunk downloads and Tailscale. **Since 2026-04-01 the portal creates new VNets with

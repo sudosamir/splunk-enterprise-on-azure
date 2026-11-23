@@ -45,6 +45,7 @@ How to work with me: `.claude/rules/mentoring.md` · What never goes in git: `.c
 | `docs/runbooks/` | Operational how-tos (added as we build) |
 | `notes/` | Samir's lookup cards (Claude drafts, Samir reviews) |
 | `infra/azure/` | Portal build log + az CLI snippets; `infra/terraform/` in Phase 6 |
+| `infra/tailscale/` | Tailnet policy file `policy.hujson`, source of truth, pasted into the console (ADR-032) |
 | `splunk/` | Config as code: `deployment-apps/` (DS), `manager-apps/` (CM), `shcluster-apps/` (Deployer), `install/` |
 | `scripts/` | Lab ops + `check-public-safe.sh` (pre-commit leak check) |
 | `secrets/` | Gitignored; Claude has no access |

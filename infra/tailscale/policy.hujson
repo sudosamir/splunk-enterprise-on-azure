@@ -1,0 +1,39 @@
+// infra/tailscale/policy.hujson: tailnet policy for the Splunk lab (ADR-032). Source of truth: this file.
+// Apply: Tailscale admin console › Access controls › replace the whole file › Save.
+// Public-safe: tags, autogroups and lab CIDRs only. Replace <admin-email> ONLY in the console, never here,
+// and drop the angle brackets: "<admin-email>:22" becomes "you@example.com:22" (3 places, all in "tests").
+// Kept brackets = an unknown user = the save is rejected with "want: Accept, got: Drop" (ISS-015).
+{
+	// Who may apply which tag (Owner and Admins).
+	"tagOwners": {
+		"tag:subnet-router": ["autogroup:admin"],
+	},
+
+	// Deny by default; each grant is one-way (src may open connections to dst).
+	// No grant has tag:subnet-router as src: gw-01 (public IP) can't open connections into the tailnet.
+	"grants": [
+		// My own devices reach each other.
+		{"src": ["autogroup:member"], "dst": ["autogroup:self"], "ip": ["*"]},
+		// My devices reach the lab VNet through gw-01 (NSGs filter per tier).
+		{"src": ["autogroup:member"], "dst": ["10.10.0.0/16"], "ip": ["*"]},
+		// Split DNS for splunklab.internal: Azure DNS through the advertised /32 (ADR-029).
+		{"src": ["autogroup:member"], "dst": ["168.63.129.16/32"], "ip": ["udp:53", "tcp:53"]},
+		// SSH and ping to gw-01 by its MagicDNS name.
+		{"src": ["autogroup:member"], "dst": ["tag:subnet-router"], "ip": ["tcp:22", "icmp:*"]},
+	],
+
+	// Approve gw-01's routes at first advertisement. One entry per route: the /32 is not inside the /16.
+	"autoApprovers": {
+		"routes": {
+			"10.10.0.0/16":     ["tag:subnet-router"],
+			"168.63.129.16/32": ["tag:subnet-router"],
+		},
+	},
+
+	// Run on every save; a failing test rejects the save. Test 1 also proves that a
+	// grants-only file is deny by default (no implicit allow-all).
+	"tests": [
+		{"src": "tag:subnet-router", "deny": ["<admin-email>:22", "<admin-email>:443"]},
+		{"src": "<admin-email>", "accept": ["tag:subnet-router:22"], "deny": ["tag:subnet-router:8000"]},
+	],
+}

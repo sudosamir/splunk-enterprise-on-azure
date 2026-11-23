@@ -37,6 +37,7 @@ Source URLs were opened and checked on 2026-11-21 unless marked otherwise.
 | [ADR-029](#adr-029-dns-azure-private-dns-zone-splunklabinternal-with-autoregistration) | DNS: Azure Private DNS zone splunklab.internal with autoregistration | 2026-11-22 | Accepted | 1 |
 | [ADR-030](#adr-030-claude-code-permissions-read-only-lookups-and-official-docs-without-prompts) | Claude Code permissions: read-only lookups and official docs without prompts | 2026-11-22 | Superseded by ADR-031 | 1 |
 | [ADR-031](#adr-031-claude-code-permissions-interpreters-prompt-exact-hosts-where-customers-own-subdomains) | Claude Code permissions: interpreters prompt; exact hosts where customers own subdomains | 2026-11-22 | Accepted | 1 |
+| [ADR-032](#adr-032-tailnet-policy-tagged-subnet-router-least-privilege-grants-auto-approved-routes) | Tailnet policy: tagged subnet router, least-privilege grants, auto-approved routes | 2026-11-23 | Accepted | 1 |
 
 ---
 
@@ -1421,3 +1422,65 @@ Web:
 
 ### Related
 - ADRs: ADR-030 (superseded), ADR-019, ADR-020 · Issues: ISS-008, ISS-009
+
+---
+
+## ADR-032: Tailnet policy: tagged subnet router, least-privilege grants, auto-approved routes
+
+- **Date:** 2026-11-23 · **Status:** Accepted · **Phase:** 1
+
+### Context
+- `gw-01` joins the tailnet as a subnet router for `10.10.0.0/16,168.63.129.16/32` (ADR-028, ADR-029) and has a
+  public IP (ADR-023): the most exposed device in the tailnet.
+- Tags must exist in `tagOwners` before a device uses them. A tagged device loses user identity, and its node key
+  expiry is off by default (good for a VM deallocated for days).
+- Auth keys: one-off or reusable, ephemeral, pre-approved, tags, expiry 1–90 days. Devices stay authorized after the
+  key expires. Ephemeral nodes are removed 30–60 min after last activity.
+- Routes: manual approval (Machines › device › **Subnets**) or `autoApprovers` (all plans). Auto-approval applies only
+  at the first advertisement, one entry per route (the /32 isn't inside the /16).
+- The default policy is allow-all (legacy `acls`). `grants` is the preferred syntax: deny by default, one-way.
+  A grant permits traffic; it doesn't approve routes.
+- Docs gap: with no `acls` section Tailscale applies allow-all; no page says whether that holds when `grants` exists.
+  Policy `tests` run on every save, and a failing test rejects the save.
+- Tests allow no wildcards or CIDRs, so naming our own devices needs the login email (not public-safe).
+
+### Options considered
+| Question | Option | Pros | Cons |
+|---|---|---|---|
+| Route approval | **1A: `autoApprovers`** | Same on every rebuild; policy as code; /32 can't be forgotten | One less visible step; first advertisement only |
+| | 1B: manual in console | Every route clicked and seen | Repeat per rebuild; a forgotten /32 silently breaks split DNS |
+| Access | **2A: grants, least privilege** | `gw-01` can't open connections into the tailnet; current syntax; later phases add grants | More to write and test; a mistake blocks access until fixed |
+| | 2B: default allow-all | Nothing to debug | Internet-facing `gw-01` reaches every device; legacy syntax |
+| Source of truth | **3A: repo copy, pasted by hand** | Versioned, reviewable; GitOps/Terraform-ready (Phase 6) | Can drift; must re-paste after each change |
+| | 3B: console only | One place | History only in Tailscale's audit log |
+
+### Decision
+**1A, 2A, 3A.** [`infra/tailscale/policy.hujson`](../infra/tailscale/policy.hujson):
+- Tag `tag:subnet-router`, owned by `autogroup:admin`; `autoApprovers` for both routes.
+- Grants from `autogroup:member` only: `autogroup:self` (all), `10.10.0.0/16` (all), `168.63.129.16/32` (`udp:53`,
+  `tcp:53`), `tag:subnet-router` (`tcp:22`, `icmp:*`).
+- No grant has the tag as source. No `acls` and no `ssh` section (Tailscale SSH is off; the lab uses OpenSSH).
+- `tests`: the tag can't reach the admin's devices; the admin reaches `gw-01`:22 but not :8000.
+- `gw-01` auth key: one-off, **not ephemeral**, pre-approved, tag `tag:subnet-router`, 1-day expiry. Generated at
+  build time and typed only into Run Command.
+
+### Consequences
+- The first save closes the docs gap: if the "tag can't reach admin" test passes, grants-only is deny by default.
+- `gw-01` must be tagged at its first advertisement (tagged key and `--advertise-routes` in the same `tailscale up`).
+  Otherwise remove the routes and advertise them again.
+- `10.10.0.0/16` with `*` includes `10.10.5.10`, so the `tcp:22` limit on the tag's tailnet address is mostly
+  cosmetic. TODO (phase 6): per-tier grants.
+- Repo and console differ only in `<admin-email>`. Edit the repo first, then paste; never change only the console.
+- Phase 3: log sources (GOAD, VPS) join **tagged**, with grants to ingest ports only.
+- Keep `168.63.129.16:53` in any tightened policy (split DNS).
+
+### Sources (verified 2026-11-23 via docs-verifier)
+- Tags: <https://tailscale.com/kb/1068/tags> · Key expiry: <https://tailscale.com/kb/1028/key-expiry>
+- Auth keys: <https://tailscale.com/kb/1085/auth-keys> · Ephemeral nodes: <https://tailscale.com/kb/1111/ephemeral-nodes>
+- Subnet routers: <https://tailscale.com/kb/1019/subnets>
+- Policy syntax (`tagOwners`, `autoApprovers`, `tests`): <https://tailscale.com/kb/1337/policy-syntax>
+- Grants: <https://tailscale.com/kb/1324/grants> · Grants syntax: <https://tailscale.com/kb/1538/grants-syntax>
+- ACLs (default policy): <https://tailscale.com/kb/1018/acls> · Tailscale SSH: <https://tailscale.com/kb/1193/tailscale-ssh>
+
+### Related
+- ADRs: ADR-012, ADR-023, ADR-024, ADR-028, ADR-029

@@ -1,67 +1,78 @@
 # Status
 
 > LIVING FILE: replaced (not appended) at every `/session-end`. History lives in `docs/journal/`.
-> **Last updated:** 2026-11-22
+> **Last updated:** 2026-11-24
 
 ## Where we are
-- **Phase 1: Azure foundations**, in progress. Done: budget, RG, VNet + subnets, NSGs (ADR-024),
-  **`gw-01` decisions (ADR-025 to ADR-029)**.
-  **Next: Tailscale prep → Private DNS zone → build `gw-01` + Tailscale.**
+- **Phase 1: Azure foundations**, in progress. Done: budget, RG, VNet + subnets, NSGs (ADR-024), `gw-01` decisions
+  (ADR-025 to ADR-029), **tailnet policy (ADR-032)**, **Private DNS zone + VNet link**, **`gw-01` built**.
+- **Blocked by [ISS-016](issues.md):** `gw-01`'s VM agent is unresponsive since the private-IP change. On every boot
+  since then, the MANA VF `eth1` gets 10.10.5.10 and the preferred routes. The Tailscale bootstrap (Run Command)
+  waits for the fix.
 - Phase 0 done. Roadmap: [`docs/roadmap.md`](roadmap.md) · Decisions: [`docs/decisions.md`](decisions.md) · Issues: [`docs/issues.md`](issues.md)
-- Build log: [`infra/azure/portal-build-log.md`](../infra/azure/portal-build-log.md) (entries 1–4 done; planned:
-  5 DNS zone, 6 `gw-01`, 7 NAT gateway)
+- Build log: [`infra/azure/portal-build-log.md`](../infra/azure/portal-build-log.md) (entries 1–6 done; planned: 7 NAT gateway)
 
 ## Lab state
-- Azure resources: `rg-splunklab-gwc` › `vnet-splunklab-gwc` (10.10.0.0/16; 5 private /24 subnets, each with its
-  NSG: `nsg-access`, `nsg-mgmt`, `nsg-idx`, `nsg-search`, `nsg-ingest`); budget `budget-splunklab-monthly`;
-  `NetworkWatcherRG` (auto-created by Azure, leave it).
-- vCPU usage: **0 of 33**. Running VMs: none. **Nothing billing** (all of the above is free).
+- Azure (`rg-splunklab-gwc`):
+  - `vnet-splunklab-gwc` (10.10.0.0/16; 5 private /24 subnets, each with its NSG)
+  - Private DNS zone `splunklab.internal` + `link-vnet-splunklab-gwc` (autoregistration on)
+  - **`gw-01`: deallocated.** D2s_v6, `resf` 9-base 9.9.20261112, static 10.10.5.10, NIC NSG None, Trusted launch,
+    boot diagnostics on, **Auto-shutdown not set yet**. With it: NIC `gw-01297`, OS disk (Standard SSD), `pip-gw-01`.
+  - Budget `budget-splunklab-monthly`; `NetworkWatcherRG` (auto-created by Azure, leave it).
+- Tailscale (Personal plan):
+  - Policy from [`infra/tailscale/policy.hujson`](../infra/tailscale/policy.hujson); its save-time tests pass.
+  - MagicDNS on; split DNS `splunklab.internal` → 168.63.129.16.
+  - Laptop `mrsudo` joined as a user device. `gw-01` not joined yet.
+- vCPU usage: **2 of 33** (deallocated `gw-01` still counts). Running VMs: none.
+  Billing: OS disk (~$1.20/month), `pip-gw-01` ($3.65/month), DNS zone (~$0.50/month).
 
-## Done recently (2026-11-22, `gw-01` decision pack)
-- ADR-025: image `resf:rockylinux-x86_64:9-base` (Gen2). Marketplace terms are accepted once (at the first Create).
-  First-boot checks: agent *Ready*, MANA, NVMe.
-- ADR-026: current-generation sizes only (supersedes ADR-018). `gw-01` gets D2s_v6. B-series v1 is not deployable
-  (ISS-012).
-- ADR-027: `lab-stop.sh` deallocates by tag, with Auto-shutdown as the safety net (test that it deallocates).
-- ADR-028: SNAT stays on. Advertise `10.10.0.0/16,168.63.129.16/32`; `--accept-dns=false` on `gw-01`.
-- ADR-029: Private DNS zone `splunklab.internal` with autoregistration; tailnet split DNS to 168.63.129.16.
-- Cost check done: €13.18 November-to-date, all from pre-lab resource groups deleted on 2026-11-21. The CLI shows no
-  cost data (ISS-014), so read costs in the portal.
-- Note drafted: `notes/azure/vm-images-and-sizes.md`. `cost-and-budgets.md` updated (stop vs deallocate).
-- ADR-031 (supersedes ADR-030): read-only commands and official-docs fetches run without prompts; interpreters
-  (`python3`/`awk`/`sed`) still prompt; ask list extended; local settings cleaned (`Bash(az vm *)` removed).
+## Done recently (2026-11-23, gw-01 build session)
+- Cost forecast check answered; [`cost-and-budgets`](../notes/azure/cost-and-budgets.md) gained the "forecast lags
+  changes" gotcha.
+- ADR-032: `tag:subnet-router`, least-privilege grants, `autoApprovers` for both routes, policy file in the repo.
+  - The first save was rejected (ISS-015: placeholder brackets).
+  - The second save passed both tests. That proves a grants-only policy is deny by default.
+- Build log 5: Private DNS zone and VNet link (the link's tags were added with `az tag update --operation Merge`).
+- Build log 6: `gw-01` built in the portal's preview Create-VM experience.
+  - New dedicated key `~/.ssh/splunk-lab`.
+  - Static IP set on the NIC afterwards. That change is a deallocate/start, and the DNS record followed it (verified).
+- Run Command bootstrap (part 1, [`infra/tailscale/gw-01-bootstrap.sh`](../infra/tailscale/gw-01-bootstrap.sh))
+  never ran: the agent was unresponsive (ISS-016). Diagnosed from the serial log over 3 boots.
 
 ## Next steps
-1. **Tailscale prep** (docs first):
-   - Add `tag:subnet-router` with `tagOwners` to the tailnet policy, and review the ACLs/grants.
-   - Generate the one-off tagged auth key only at build time (never in the repo or in a file Claude reads).
-2. **Build log step 5:** Private DNS zone `splunklab.internal` + VNet link with autoregistration, tag `role=network`
-   (~$0.50/month: state the cost, get Samir's OK).
-3. **Build log step 6:** `pip-gw-01` + `gw-01`. These are the **first billing resources: state the cost first.**
-   - Settings:
-     - image: resf 9-base (accept the terms at Create; record `exactVersion`)
-     - size: D2s_v6
-     - network: static 10.10.5.10, NIC NSG None
-     - Auto-shutdown: local time zone, with email
-   - Order: VM agent *Ready* → ADR-025 first-boot checks → Run Command bootstrap (ADR-028) → approve routes.
-   - Tests:
-     - SSH over the tailnet
-     - `tailscale status` (direct or relay)
-     - split DNS
-     - Auto-shutdown leaves the VM deallocated
-   - Then the `scripts/` lab start/stop/status scripts (no cost output: ISS-014).
-4. Samir: review the four Draft notes (`outbound-and-private-subnets`, `cost-and-budgets`, `nsg`,
-   `vm-images-and-sizes`), and review the scaffold before the repo goes public.
-5. Diagrams (warm-up):
-   - Add a Phase 1 network diagram to `network.md`: subnets + CIDRs, NSGs, `gw-01` + `pip-gw-01`, the Tailscale path.
-   - Fix the laptop arrow in `topology.md`: "SSH 22, Web 8000" goes *through* `gw-01` to the nodes.
+1. **ISS-016, docs first:** `docs-verifier` on MANA / accelerated networking with cloud-init and NetworkManager on
+   RHEL-family images. Then either:
+   - get in-guest evidence through the serial console (GRUB), and fix the guest config; or
+   - recreate `gw-01` with 10.10.5.10 set at creation (`az vm create --private-ip-address`).
+
+   Either way, test a deallocate/start before trusting it (decision below).
+2. Bootstrap:
+   - Run Command part 1: first-boot checks, then decide on firewalld masquerade.
+   - Generate the auth key: one-off, **not** ephemeral, `tag:subnet-router`, 1 day, pre-approved.
+   - Part 2: `tailscale up` (typed in the portal only). The routes should auto-approve.
+3. Tests:
+   - SSH over the tailnet (`~/.ssh/config` Host entry for `gw-01`)
+   - `tailscale status` (direct or relay)
+   - `nslookup gw-01.splunklab.internal` from the laptop
+   - `dnf update` (outbound)
+   - **Auto-shutdown on the blade**, and verify its first trigger deallocates (ADR-027)
+4. `scripts/` lab start/stop/status by tag (no cost output: ISS-014).
+5. Samir: review the five Draft notes (incl. the new `linux/tailscale-tailnet-policy`) and the scaffold before the
+   repo goes public.
+6. Diagrams (warm-up): Phase 1 network diagram in `network.md`; fix the laptop arrow in `topology.md`.
+7. **Revisit after `gw-01` connects** (Samir's list):
+   - how the repo policy file relates to the console
+   - how a Tailscale connection really forms (control plane, DERP, direct)
+   - Tailscale DNS (MagicDNS vs split DNS)
+   - plus two open Checks: why SSH replies pass without a grant from the tag; whether `gw-01` rejoins after a start
 
 ## Blockers
-- None.
+- ISS-016 (see above). Workaround for now: none; `gw-01` stays deallocated.
 
 ## Open decisions
 | Topic | Needed by | Notes |
 |---|---|---|
+| ISS-016 fix: repair the guest config vs recreate `gw-01` with the IP set at creation | next session | Docs check first; either way, test a deallocate/start |
 | Dsv6/Dsv7 family quota increase (e.g. 10 → 16 each) | Phase 3 | ADR-026: without it Phase 5 fills both families exactly. Free; admin OK first |
 | `splk-mgmt-01/02`, `splk-hf-01`: D2s_v6 vs D2s_v7 | Phase 3 | ADR-026; depends on the quota request |
 | Tailscale SNAT revisit (syslog source IPs) | Phase 3 | ADR-028 keeps SNAT on for now |
@@ -75,9 +86,9 @@
 ## Quota & cost snapshot
 | Item | Value |
 |---|---|
-| Regional vCPUs used | 0 / 33 |
-| Dsv6 / Dsv7 family | 0 / 10 each (BS: quota 10 but **not deployable**, ISS-012; Bsv2/Basv2/Bpsv2: limit 0) |
-| Billing resources | none (NSGs are free) |
-| November cost | €13.18 to date (portal, 2026-11-22); should stay flat |
+| Regional vCPUs used | 2 / 33 (`gw-01`, deallocated) |
+| Dsv6 / Dsv7 family | 2 / 10 · 0 / 10 (BS: quota 10 but **not deployable**, ISS-012; Bsv2/Basv2/Bpsv2: limit 0) |
+| Billing resources | OS disk ~$1.20/month, `pip-gw-01` $3.65/month, DNS zone ~$0.50/month; `gw-01` compute $0.121/h only while running |
+| November cost | €13.18 to date (portal, 2026-11-23; forecast €20.75 and falling: the forecast lags the deleted pre-lab RGs) |
 | Budget | `budget-splunklab-monthly`: €50/month; expires 2028-10-31 |
-| Expected cost | Phase 1: `gw-01` $0.121/h while running; fixed ≈ $5–7/month (OS disk + `pip-gw-01` + DNS zone). Phase 2+: + NAT gateway ~$36.50/month |
+| Expected cost | Phase 1: fixed ≈ $5.35/month + $0.121/h while `gw-01` runs. Phase 2+: + NAT gateway ~$36.50/month |

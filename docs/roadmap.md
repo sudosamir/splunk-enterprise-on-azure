@@ -47,6 +47,7 @@ Blueprint section numbers refer to [`exam/splk-1003-blueprint-map.md`](exam/splk
 - [ ] Outbound internet implemented as decided (ADR-023): `pip-gw-01` here; the NAT gateway comes in Phase 2
 - [x] `gw-01` image and size decided: `resf:rockylinux-x86_64:9-base` Gen2 (ADR-025), D2s_v6 (ADR-026)
 - [ ] `gw-01` built: static IP 10.10.5.10, exact image version recorded, agent *Ready*, MANA/NVMe checks (ADR-025)
+- [x] Tailnet policy applied from [`infra/tailscale/policy.hujson`](../infra/tailscale/policy.hujson); save-time tests pass (ADR-032)
 - [ ] Tailscale subnet router on `gw-01` advertising 10.10.0.0/16 + 168.63.129.16/32; routes approved; laptop joined
 - [x] Decide SNAT behavior of the subnet router: keep SNAT on, revisit in Phase 3 (ADR-028)
 - [ ] Auto-shutdown on `gw-01`; first trigger verified as `PowerState/deallocated` (ADR-027)
