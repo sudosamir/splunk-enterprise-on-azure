@@ -91,10 +91,18 @@ journals, and to see when we last checked it.
 | [Generation 2 VMs](https://learn.microsoft.com/en-us/azure/virtual-machines/generation-2) | Gen2 requirement | ADR-025 | 2026-11-22 |
 | [NVMe interface: supported images](https://learn.microsoft.com/en-us/azure/virtual-machines/enable-nvme-interface) | v6/v7 need NVMe images | ADR-006, ADR-025 | 2026-11-22 |
 | [NVMe overview](https://learn.microsoft.com/en-us/azure/virtual-machines/nvme-overview) | NVMe vs SCSI | ADR-018 | 2026-11-21 |
-| [Accelerated networking](https://learn.microsoft.com/en-us/azure/virtual-network/accelerated-networking-overview) | MANA kernel table | ADR-025, ISS-016, [vm-images-and-sizes](../notes/azure/vm-images-and-sizes.md) | 2026-11-22 |
-| [MANA overview](https://learn.microsoft.com/en-us/azure/virtual-network/accelerated-networking-mana-overview) | New NIC hardware on v6 | ADR-025, ISS-016 | 2026-11-22 |
-| [How accelerated networking works in Linux VMs](https://learn.microsoft.com/en-us/azure/virtual-network/accelerated-networking-how-it-works) | VF under the synthetic NIC (eth0/eth1) | ISS-016 | to verify |
-| [MANA on Linux](https://learn.microsoft.com/en-us/azure/virtual-network/accelerated-networking-mana-linux) | First-boot driver check | ADR-025 | 2026-11-22 |
+| [Accelerated networking](https://learn.microsoft.com/en-us/azure/virtual-network/accelerated-networking-overview) | MANA kernel table; the `azure-vm-utils` udev rule for custom images | ADR-025, ISS-016, [vm-images-and-sizes](../notes/azure/vm-images-and-sizes.md) | 2026-11-24 |
+| [MANA overview](https://learn.microsoft.com/en-us/azure/virtual-network/accelerated-networking-mana-overview) | New NIC hardware on v6 | ADR-025, ISS-016 | 2026-11-24 |
+| [How accelerated networking works in Linux VMs](https://learn.microsoft.com/en-us/azure/virtual-network/accelerated-networking-how-it-works) | VF under the synthetic NIC; "IP addresses only on the synthetic interface"; data-path-switch lines are normal; `rp_filter=2` | ISS-016, ADR-034, [accelerated-networking-mana](../notes/azure/accelerated-networking-mana.md) | 2026-11-24 |
+| [MANA on Linux](https://learn.microsoft.com/en-us/azure/virtual-network/accelerated-networking-mana-linux) | First-boot driver check; minimum kernels | ADR-025, ISS-016, [accelerated-networking-mana](../notes/azure/accelerated-networking-mana.md) | 2026-11-24 |
+| [Azure VM utilities (azure-vm-utils)](https://learn.microsoft.com/azure/virtual-machines/linux/azure-virtual-machine-utilities) | `10-azure-unmanaged-sriov.rules`; Rocky 9.8+ ships it | ISS-016, ADR-034, [accelerated-networking-mana](../notes/azure/accelerated-networking-mana.md) | 2026-11-24 |
+| [Serial console GRUB / single-user mode](https://learn.microsoft.com/troubleshoot/azure/virtual-machines/linux/serial-console-grub-single-user-mode) | `rd.break` path (RHEL 7/8 text only) | ISS-016, [serial-console-rescue](../notes/azure/serial-console-rescue.md) | 2026-11-24 |
+| [Serial console for Linux (VM docs)](https://learn.microsoft.com/azure/virtual-machines/linux/serial-console) | Login needs a password user; Trusted launch note | [serial-console-rescue](../notes/azure/serial-console-rescue.md) | 2026-11-24 |
+| [VM extensions on Linux](https://learn.microsoft.com/azure/virtual-machines/extensions/features-linux) | Extensions (VMAccess, Run Command) need the agent | ISS-016 (docs check) | 2026-11-24 |
+| [Trusted launch FAQ](https://learn.microsoft.com/azure/virtual-machines/trusted-launch-faq) | Nothing on GRUB editing under Secure Boot | ISS-016 (docs check) | 2026-11-24 |
+| [`az vm repair` reference](https://learn.microsoft.com/cli/azure/vm/repair) | Rescue VM option; Premium SSD default | ISS-016 (rejected option) | 2026-11-24 |
+| [Repair a Linux VM with vm repair](https://learn.microsoft.com/troubleshoot/azure/virtual-machines/linux/repair-linux-vm-using-azure-virtual-machine-repair-commands) | Rescue VM workflow | ISS-016 (rejected option) | 2026-11-24 |
+| [Can't connect to a Linux VM (network)](https://learn.microsoft.com/troubleshoot/azure/virtual-machines/cannot-connect-linux-network) | "Remove HWADDR from ifcfg-eth0" (CentOS; not durable with cloud-init) | ISS-016 (docs check) | 2026-11-24 |
 | [Azure Linux VM agent](https://learn.microsoft.com/en-us/azure/virtual-machines/extensions/agent-linux) | Agent *Ready* check | ADR-025 | 2026-11-22 |
 | [Dsv6 series](https://learn.microsoft.com/en-us/azure/virtual-machines/sizes/general-purpose/dsv6-series) | `gw-01` size | ADR-018, ADR-026, [vm-images-and-sizes](../notes/azure/vm-images-and-sizes.md) | 2026-11-22 |
 | [Dsv7 series](https://learn.microsoft.com/en-us/azure/virtual-machines/sizes/general-purpose/dsv7-series) | Second family for quota | ADR-018, ADR-026, [vm-images-and-sizes](../notes/azure/vm-images-and-sizes.md) | 2026-11-22 |
@@ -106,7 +114,7 @@ journals, and to see when we last checked it.
 | [v6/v7 modernization overview](https://learn.microsoft.com/en-us/azure/virtual-machines/sizes/lifecycle/sizes-v6-v7-modernization-overview) | Moving to v6/v7 | ADR-026 | 2026-11-22 |
 | [Run Command (action)](https://learn.microsoft.com/en-us/azure/virtual-machines/linux/run-command) | Bootstrap without SSH | ADR-024 | 2026-11-21 |
 | [Run Command (managed)](https://learn.microsoft.com/en-us/azure/virtual-machines/linux/run-command-managed) | Managed variant | ADR-024 | 2026-11-21 |
-| [Serial console (Linux)](https://learn.microsoft.com/en-us/troubleshoot/azure/virtual-machines/linux/serial-console-linux) | Break-glass access; needs boot diagnostics + a password user | ADR-024, ISS-016 | 2026-11-23 |
+| [Serial console (Linux)](https://learn.microsoft.com/en-us/troubleshoot/azure/virtual-machines/linux/serial-console-linux) | Break-glass access; needs boot diagnostics; login needs a password user (GRUB `rd.break` doesn't) | ADR-024, ISS-016, [serial-console-rescue](../notes/azure/serial-console-rescue.md) | 2026-11-23 |
 | [Boot diagnostics](https://learn.microsoft.com/en-us/azure/virtual-machines/boot-diagnostics) | Managed storage is not billed; serial log | ISS-016, [build log 6](../infra/azure/portal-build-log.md) | 2026-11-23 |
 | [Delete a VM and its resources](https://learn.microsoft.com/en-us/azure/virtual-machines/delete) | "Delete public IP and NIC when VM is deleted" | [build log 6](../infra/azure/portal-build-log.md) | 2026-11-23 |
 | [Trusted launch](https://learn.microsoft.com/en-us/azure/virtual-machines/trusted-launch) | Default for Gen2; Secure Boot needs signed boot chain | [build log 6](../infra/azure/portal-build-log.md) | 2026-11-23 |
@@ -116,7 +124,7 @@ journals, and to see when we last checked it.
 | [Auto-shutdown a VM](https://learn.microsoft.com/en-us/azure/virtual-machines/auto-shutdown-vm) | Safety net | ADR-027, [azure-environment.md](azure-environment.md) | 2026-11-23 |
 | [DevTest Labs auto-shutdown](https://learn.microsoft.com/en-us/azure/devtest-labs/devtest-lab-auto-shutdown) | Notification options | ADR-027 | 2026-11-22 |
 | [Start/Stop VMs v2 (archived)](https://learn.microsoft.com/en-us/previous-versions/azure/functions/start-stop-vms/overview) | Rejected option | ADR-027 | 2026-11-22 |
-| [`az vm` reference](https://learn.microsoft.com/en-us/cli/azure/vm) | `deallocate`, `list -d` | ADR-027 | 2026-11-22 |
+| [`az vm` reference](https://learn.microsoft.com/en-us/cli/azure/vm) | `deallocate`, `list -d`; `create --private-ip-address` (recreate option) | ADR-027, ISS-016 | 2026-11-24 |
 | [CAF resource abbreviations](https://learn.microsoft.com/en-us/azure/cloud-adoption-framework/ready/azure-best-practices/resource-abbreviations) | Naming prefixes | ADR-022 | 2026-11-21 |
 | [Azure tags](https://learn.microsoft.com/en-us/azure/azure-resource-manager/management/tag-resources) | Tag rules | ISS-010 | to verify |
 | [Azure CLI `--query`](https://learn.microsoft.com/cli/azure/query-azure-cli) | JMESPath in `az` | ISS-013 | to verify |
@@ -156,6 +164,14 @@ journals, and to see when we last checked it.
 |---|---|---|---|
 | [Migration to new Azure images](https://docs.rockylinux.org/guides/cloud/migration-to-new-azure-images/) | Publisher `resf` | ADR-006, ADR-025 | 2026-11-22 |
 | [Rocky 9 kiwi cloud build file](https://git.resf.org/sig_core/rocky-kiwi-descriptions/raw/branch/r9/cloud/cloud.xml) | What is in the `9-base` image | ADR-025 | 2026-11-22 |
+| [Red Hat Bugzilla 1990786](https://bugzilla.redhat.com/show_bug.cgi?id=1990786) | Same bug on RHEL 9.0: failed VF rename discards `NM_UNMANAGED`; workaround: remove `60-net.rules` | ISS-016, ADR-034, [accelerated-networking-mana](../notes/azure/accelerated-networking-mana.md) | 2026-11-24 |
+| [Red Hat Bugzilla 2144898](https://bugzilla.redhat.com/show_bug.cgi?id=2144898) | cloud-init rewrites the network config on every boot on Azure | ADR-034 | 2026-11-24 |
+| [Red Hat Bugzilla 2057917](https://bugzilla.redhat.com/show_bug.cgi?id=2057917) | `60-net.rules` installed by default on RHEL 9 | ISS-016 (docs check) | 2026-11-24 |
+| [Red Hat Bugzilla 1875485](https://bugzilla.redhat.com/show_bug.cgi?id=1875485) · [1851279](https://bugzilla.redhat.com/show_bug.cgi?id=1851279) | `rename_device` called deprecated / "historic" (RHEL 8) | ISS-016 (docs check) | 2026-11-24 |
+| [CentOS Stream 9 initscripts spec](https://gitlab.com/redhat/centos-stream/rpms/initscripts/-/raw/c9s/initscripts.spec) | `initscripts` requires `initscripts-rename-device` | ISS-016, ADR-034 | 2026-11-24 |
+| [CentOS Stream 9 NetworkManager spec](https://gitlab.com/redhat/centos-stream/rpms/NetworkManager/-/raw/c9s/NetworkManager.spec) · [00-server.conf](https://gitlab.com/redhat/centos-stream/rpms/NetworkManager/-/raw/c9s/00-server.conf) | `NetworkManager-config-server`: `no-auto-default=*` | ISS-016 (rejected option) | 2026-11-24 |
+| [Red Hat KB 894763](https://access.redhat.com/node/894763) | config-server package default on servers | ISS-016 (docs check) | 2026-11-24 |
+| [Red Hat KB 7049127](https://access.redhat.com/node/7049127) | Related Azure KB; resolution subscriber-only | none | 2026-11-24 (partial) |
 
 ## Claude Code
 | Page | Why we read it | Cited in | Checked |
@@ -178,6 +194,12 @@ journals, and to see when we last checked it.
 | [git add](https://git-scm.com/docs/git-add) | `-f` adds ignored files | ADR-033 | 2026-11-24 |
 | [githooks](https://git-scm.com/docs/githooks) | pre-commit aborts the commit on non-zero exit; `core.hooksPath` | ADR-033 | 2026-11-24 |
 | [git commit](https://git-scm.com/docs/git-commit) | `--no-verify` skips pre-commit and commit-msg hooks | ADR-033 | 2026-11-24 |
+| [udev(7), systemd 252](https://www.freedesktop.org/software/systemd/man/252/udev.html) | `/etc` overrides `/usr/lib`; a `/dev/null` symlink disables a rules file | ISS-016, ADR-034, [accelerated-networking-mana](../notes/azure/accelerated-networking-mana.md) | 2026-11-24 |
+| [systemd.link(5), systemd 252](https://www.freedesktop.org/software/systemd/man/252/systemd.link.html) | Renaming to kernel names like `eth0` is "dangerous" | ISS-016 (docs check) | 2026-11-24 |
+| [systemd v252 source: udev-event.c](https://raw.githubusercontent.com/systemd/systemd/v252/src/udev/udev-event.c) · [udevd.c](https://raw.githubusercontent.com/systemd/systemd/v252/src/udev/udevd.c) | Rename error returns before the udev DB update (code, not docs) | ISS-016 | 2026-11-24 |
+| [NetworkManager.conf](https://networkmanager.dev/docs/api/latest/NetworkManager.conf.html) | `driver:` device spec, `no-auto-default`, `[device] managed` | ISS-016 (rejected option) | 2026-11-24 (unversioned) |
+| [cloud-init 24.4: Azure datasource](https://docs.cloud-init.io/en/24.4/reference/datasources/azure.html) · [latest](https://docs.cloud-init.io/en/latest/reference/datasources/azure.html) | Network config applied per boot; MAC (+ driver) matching | ISS-016 | 2026-11-24 |
+| [cloud-init: events](https://docs.cloud-init.io/en/latest/explanation/events.html) · [network config](https://docs.cloud-init.io/en/latest/reference/network-config.html) | Update events; renderers | ISS-016 (docs check) | 2026-11-24 |
 | [git config](https://git-scm.com/docs/git-config) | `core.hooksPath` may be relative | not cited | 2026-11-24 |
 | [gitattributes](https://git-scm.com/docs/gitattributes) | Binary detection, "Binary files differ" | ADR-033 | 2026-11-24 |
 | [JMESPath built-in functions](https://jmespath.org/specification.html#built-in-functions) | No `to_lower()` | ISS-013 | to verify |

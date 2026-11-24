@@ -40,18 +40,20 @@ Blueprint section numbers refer to [`exam/splk-1003-blueprint-map.md`](exam/splk
 - [x] Confirm naming, tagging, IP plan and admin user (ADR-022 → Accepted)
 - [x] Verify current **default outbound access** guidance on Microsoft Learn → outbound-internet ADR (ADR-023)
 - [x] Decide **DNS approach** (Azure Private DNS auto-registration vs `/etc/hosts`; no `.local`) → ADR-029
-- [ ] Private DNS zone `splunklab.internal` + VNet link (autoregistration); tailnet split DNS tested (ADR-029)
+- [x] Private DNS zone `splunklab.internal` + VNet link (autoregistration); tailnet split DNS tested (ADR-029)
 - [x] Resource group `rg-splunklab-gwc`
 - [x] VNet `vnet-splunklab-gwc` (10.10.0.0/16) + subnets per [`architecture/network.md`](architecture/network.md)
 - [x] One NSG per subnet with **explicit** rules; fill the NSG rule matrix in `network.md` (ADR-024, build log entry 4)
-- [ ] Outbound internet implemented as decided (ADR-023): `pip-gw-01` here; the NAT gateway comes in Phase 2
+- [x] Outbound internet implemented as decided (ADR-023): `pip-gw-01` here; the NAT gateway comes in Phase 2
 - [x] `gw-01` image and size decided: `resf:rockylinux-x86_64:9-base` Gen2 (ADR-025), D2s_v6 (ADR-026)
-- [ ] `gw-01` built: static IP 10.10.5.10, exact image version recorded, agent *Ready*, MANA/NVMe checks (ADR-025)
+- [x] `gw-01` built: static IP 10.10.5.10, exact image version recorded, agent *Ready*, MANA/NVMe checks (ADR-025;
+      agent fixed via ISS-016 / ADR-034)
 - [x] Tailnet policy applied from [`infra/tailscale/policy.hujson`](../infra/tailscale/policy.hujson); save-time tests pass (ADR-032)
-- [ ] Tailscale subnet router on `gw-01` advertising 10.10.0.0/16 + 168.63.129.16/32; routes approved; laptop joined
+- [x] Tailscale subnet router on `gw-01` advertising 10.10.0.0/16 + 168.63.129.16/32; routes approved; laptop joined
 - [x] Decide SNAT behavior of the subnet router: keep SNAT on, revisit in Phase 3 (ADR-028)
-- [ ] Auto-shutdown on `gw-01`; first trigger verified as `PowerState/deallocated` (ADR-027)
-- [ ] SSH to `gw-01` over the tailnet, key auth only
+- [ ] Auto-shutdown on `gw-01`; first trigger verified as `PowerState/deallocated` (ADR-027) (set 01:00 UTC+4 on
+      2026-11-24; trigger not yet verified)
+- [x] SSH to `gw-01` over the tailnet, key auth only
 - [ ] `scripts/` lab start/stop/status by tag, always `--subscription "Samir"` (no CLI cost output yet: ISS-014)
 - [ ] Every setting logged in [`infra/azure/portal-build-log.md`](../infra/azure/portal-build-log.md); notes for VNet/NSG/Tailscale
 

@@ -20,7 +20,7 @@ Problems we hit, why they happened, how we fixed them, and what to remember. New
 | [ISS-013](#iss-013-jmespath-has-no-to_lower-in-az---query) | 2026-11-22 | 1 | az CLI | JMESPath has no `to_lower()` in `--query` | Resolved |
 | [ISS-014](#iss-014-az-consumption-usage-list-returns-no-cost-data) | 2026-11-22 | 1 | az CLI (Cost Management) | `az consumption usage list` returns no cost data | Workaround |
 | [ISS-015](#iss-015-tailnet-policy-save-rejected-test-placeholder-kept-its-angle-brackets) | 2026-11-23 | 1 | Tailscale (policy file) | Policy save rejected: test placeholder kept its angle brackets | Resolved |
-| [ISS-016](#iss-016-gw-01-vm-agent-unresponsive-after-the-private-ip-change-mana-vf-eth1-got-an-ip) | 2026-11-23 | 1 | Azure VM / MANA / guest networking | `gw-01` agent unresponsive after the private-IP change; MANA VF `eth1` got an IP | Open |
+| [ISS-016](#iss-016-gw-01-vm-agent-unresponsive-after-the-private-ip-change-mana-vf-eth1-got-an-ip) | 2026-11-23 | 1 | Azure VM / MANA / guest networking | `gw-01` agent unresponsive after the private-IP change; MANA VF `eth1` got an IP | Resolved |
 
 > Dates: these seven came up during the 2026-11-20/21 planning sessions; exact day per issue was not recorded.
 
@@ -557,7 +557,7 @@ caught this; a deny-only test would have passed silently.
 
 ## ISS-016: gw-01 VM agent unresponsive after the private-IP change; MANA VF eth1 got an IP
 
-- **Date:** 2026-11-23 · **Phase:** 1 · **Component:** Azure VM / MANA / guest networking · **Status:** Open
+- **Date:** 2026-11-23 · **Phase:** 1 · **Component:** Azure VM / MANA / guest networking · **Status:** Resolved (2026-11-24)
 
 ### Symptom
 - Portal Run Command (RunShellScript, [`infra/tailscale/gw-01-bootstrap.sh`](../infra/tailscale/gw-01-bootstrap.sh)):
@@ -587,7 +587,45 @@ kernel 5.14.0-741.22.1.el9_9, cloud-init 24.4-8.el9_8.1.rocky.0.1, WALinuxAgent 
 [build log entry 6](../infra/azure/portal-build-log.md)).
 
 ### Root cause
-Suspected, not verified:
+**Found 2026-11-24** in the guest's own logs (`/var/log/messages`, `/var/log/cloud-init.log`), read through the Serial
+Console (GRUB → `rd.break` → `chroot /sysroot`). The logs confirm it; the test (change only this one thing, then
+reboot) is pending.
+1. **Boot 1** (19:29 UTC): cloud-init writes two files *after* udev has already named the NICs, so they have no effect
+   on this boot:
+   - `/etc/sysconfig/network-scripts/ifcfg-eth0` (`DEVICE=eth0`, `HWADDR=<mac>`)
+   - `/etc/udev/rules.d/70-persistent-net.rules` (MAC + `DRIVERS=="hv_netvsc"`)
+2. **Every later boot** (19:36, 20:14, 07:20, 07:32): RHEL's `/usr/lib/udev/rules.d/60-net.rules` (package
+   `initscripts-rename-device`) runs `/lib/udev/rename_device` for any Ethernet NIC (`DRIVERS=="?*"`).
+   - `rename_device` returns the `DEVICE=` of the `ifcfg-*` file whose `HWADDR` matches the NIC's MAC, matching **by
+     MAC only**.
+   - The VF shares eth0's MAC, so udev tries to rename `eth1` to `eth0`:
+     ```
+     systemd-udevd: eth0: Failed to rename network interface 3 from 'eth1' to 'eth0': File exists
+     systemd: eth1: systemd-udevd failed to process the device, ignoring: File exists
+     ```
+3. udev abandons the VF's whole event, so `NM_UNMANAGED=1` from `10-azure-unmanaged-sriov.rules` and the older
+   `68-azure-sriov-nm-unmanaged.rules` is never stored.
+   - A systemd developer confirms exactly this in Red Hat Bugzilla 1990786 (the same bug on RHEL 9.0, from before
+     MANA, with Mellanox VFs): "queued NM_UNMANAGED property assignment is discarded".
+   - The upstream v252 source agrees: the rename error returns before the udev database update.
+4. NetworkManager manages `eth1` (Azure's DHCP answers by MAC, so the VF gets the same IP):
+   ```
+   settings: (eth1): created default wired connection 'Wired connection 1'
+   dhcp4 (eth1): state changed new lease, address=10.10.5.10
+   policy: set 'Wired connection 1' (eth1) as default for IPv4 routing and DNS
+   ```
+5. Traffic to the WireServer (168.63.129.16) prefers the VF and breaks when the data path leaves the VF. The agent goes
+   unresponsive.
+
+**The IP change was not the cause.** It only caused the first reboot: any VM from this image breaks on its second
+boot, so recreating `gw-01` would not have helped.
+
+Ruled out:
+- `70-persistent-net.rules`: driver-aware, and written with the same 103 bytes on every boot.
+- A saved NetworkManager profile: `system-connections/` is empty.
+- A missing udev rule: `azure-vm-utils` 0.7.0 is installed and its rule is present.
+
+Original hypotheses (2026-11-23), kept for the record:
 - Since the IP change, every boot puts an IP on the MANA VF (`eth1`). On Azure the VF shares eth0's MAC and carries
   traffic transparently under the synthetic NIC; it must stay unconfigured (ADR-025 first-boot check). With `eth1`
   holding the preferred routes (including the WireServer 168.63.129.16), traffic is blackholed whenever the data path
@@ -598,29 +636,114 @@ Suspected, not verified:
   (azure-vm-utils). Not inspected inside the guest yet.
 - Daily deallocate/start is the same cycle as the IP change, so this would recur every session until fixed.
 
+Docs check (docs-verifier, 2026-11-24):
+- Microsoft: "IP addresses are assigned only to the synthetic interface". So `eth1` holding an IP breaks the one
+  documented guest rule.
+- The VF is kept out of NetworkManager by a udev rule: `/usr/lib/udev/rules.d/10-azure-unmanaged-sriov.rules`
+  from `azure-vm-utils` ≥ 0.6.0. It matches `DRIVERS=="mana|mlx4_core|mlx5_core"` and the 0x800 flag bit, and sets
+  `NM_UNMANAGED=1` / `ID_NET_MANAGED_BY=unmanaged`. It's the same rule for MANA and Mellanox. Rocky 9.8+ Marketplace
+  images ship the package, so the 9.9 image should have it (checked in the guest: 0.7.0 installed, rule present).
+- cloud-init's Azure datasource applies the network config **on every boot**. This makes suspect (a) stronger. Boot 2
+  combined the IP change with a deallocate/start, so the evidence can't separate the two triggers.
+- The "Data path switched to/from VF" kernel lines appear 2–3 times at startup and are **normal** per Microsoft. They
+  are not evidence of the fault by themselves.
+- Kernel 5.14.0-741 is above the MANA minimum for Rocky 9.6 (5.14.0-570.52.1).
+- Not documented: a VF getting an IP after a private-IP change; whether Secure Boot blocks GRUB edits; a Rocky/RHEL 9
+  section on Microsoft's GRUB single-user page (it covers RHEL 7/8).
+
 ### Fix
-None yet. `gw-01` deallocated (2026-11-24, after boot 3). Next session:
-1. docs-verifier: Microsoft guidance for MANA / accelerated networking on RHEL-family images with cloud-init and
-   NetworkManager (how the VF is kept unmanaged; known issues after IP changes).
-2. In-guest evidence without the agent: serial console (needs boot diagnostics, on) through GRUB, e.g. a one-off
-   kernel argument to reach a root shell, because `labadmin` has no password. Collect: `ip -br addr`, `ip route`,
-   `nmcli -f NAME,DEVICE,FILENAME connection show`, the NetworkManager profile directories, `rpm -q azure-vm-utils`,
-   the udev rules, cloud-init's network rendering in `/var/log/cloud-init.log`.
-3. Fix it in the guest config so it survives the daily deallocate/start; then re-run `gw-01-bootstrap.sh`.
-Fallback: delete and recreate `gw-01` with 10.10.5.10 set at creation (`az vm create --private-ip-address`; the
-portal wizard can't), then still test a deallocate/start before trusting it.
+Done (2026-11-24). Approach chosen by Samir: **Serial Console repair**.
+- Rejected: recreating the VM (finds no root cause, and boot 2's two triggers can't be separated).
+- Rejected: `az vm repair` (extra resources, and Premium SSD by default, which the policy denies).
+
+Steps:
+1. ✅ docs-verifier: Microsoft guidance for MANA / accelerated networking on RHEL-family images with cloud-init and
+   NetworkManager (findings under Root cause).
+2. ✅ In-guest evidence without the agent:
+   - Path: Serial Console → GRUB (`Esc`, then `e` on the default entry) → append `rd.break` →
+     `mount -o remount,rw /sysroot` → `chroot /sysroot`.
+   - GRUB editing works with Secure Boot on.
+   - Read: the udev rules, `ifcfg-eth0`, `/var/log/messages` and `/var/log/cloud-init.log` (findings under Root
+     cause).
+3. ✅ Fix chosen by Samir: **mask `60-net.rules`**:
+   ```bash
+   # gw-01, in the rd.break chroot
+   ln -s /dev/null /etc/udev/rules.d/60-net.rules   # udev(7): a same-name file in /etc overrides /usr/lib; /dev/null disables it
+   touch /.autorelabel                              # files created without SELinux policy loaded are unlabeled
+   reboot -f                                        # after leaving the chroot
+   ```
+   - No temporary password was set. The agent coming back Ready is the proof, and later checks go through Run Command.
+   - Rejected: removing `initscripts-rename-device`. `initscripts` requires it, so dnf would remove more packages.
+   - Rejected as the fix: a NetworkManager-only guard (`[device] managed=0` for `driver:mana`, or
+     `no-auto-default=*`). The udev event would still fail, and all of the VF's udev properties would be lost.
+   - Not durable: editing `ifcfg-eth0` or removing `HWADDR`, because cloud-init rewrites the file on every boot.
+4. ✅ Through Run Command, check the initramfs: `lsinitrd | grep -E '60-net|rename_device|ifcfg'`.
+   - Bugzilla 1990786 says the rule can also be in the initramfs.
+   - On `gw-01` it isn't, so no `dracut -f` is needed. Re-check after the first kernel update, which rebuilds the
+     initramfs (whether dracut honours the `/etc` mask is not documented).
+5. ✅ Prove it with a reboot, then a deallocate/start. Each time, check:
+   - no "Failed to rename" in the journal
+   - `eth1` without an IP
+   - `NM_UNMANAGED=1` in `udevadm info` for `eth1`
+   - agent Ready
+
+   Bootstrap part 1 already ran by itself (see Verification). Re-run it only to see its first-boot checks.
 
 ### Verification
-Pending.
+- **2026-11-24, first boot after the fix** (mask created 12:59 UTC; normal boot at 13:00 after the relabel boot):
+  agent **Ready** at 13:02:19 UTC (version 2.16).
+- Run Command (read-only checks) shows:
+  - `ip -br addr`: `eth1 UP` without an address
+  - `ip route`: default, 168.63.129.16 and 169.254.169.254 all on `eth0`
+  - `nmcli`: `eth1:ethernet:unmanaged`
+  - `udevadm info` on `eth1`: `AZURE_UNMANAGED_SRIOV=1`, `ID_NET_MANAGED_BY=unmanaged`, `NM_UNMANAGED=1`
+  - no "Failed to rename" in this boot's journal
+  - the mask is labeled `udev_rules_t`, so the relabel worked
+- One change made every symptom go away, which proves the cause.
+- Initramfs (`lsinitrd`): no `60-net.rules`, no `rename_device`; only the `ifcfg` dracut module and NetworkManager's
+  ifcfg-rh plugin. `dracut -f` is not needed now. Re-check with `lsinitrd | grep -E '60-net|rename_device'` after the
+  first kernel update.
+- Side effect: the bootstrap part 1 Run Command from 2026-11-23 (marked Failed in the Activity log) **ran by itself
+  at this boot**:
+  - `/var/log/gw01-bootstrap.log` is dated 13:01; `tailscaled` started at 25 s and loaded `tun`.
+  - Harmless: no secrets, idempotent, and `gw-01` is not logged in to the tailnet.
+  - Observed behavior, not yet checked against the docs.
+- **2026-11-24, deallocate/start test** (the daily cycle): deallocate 31 s, then start 43 s (`az vm start` returned;
+  in the morning it hung).
+  - Agent **Ready** at 13:10:11 UTC, provisioning succeeded at 13:10:12.
+  - The same Run Command checks give the same results: `eth1` has no IP, all routes are on `eth0`, `eth1` is
+    unmanaged, `NM_UNMANAGED=1`, no rename failures.
+  - The bootstrap log still shows 13:01, so the queued Run Command ran once.
+- `az vm get-instance-view` lists **no extensions** even right after a Run Command. So an empty list is not evidence
+  that a Run Command didn't run.
 
 ### Lesson
-A portal private-IP change is a deallocate/start and can change guest networking. On MANA sizes, check that the VF has
-no IP (`ip -br addr`, or the cloud-init table in the serial log) after every start before relying on the agent. Set
-static IPs at creation when the tool allows it.
+- **Test the second boot.** Files that cloud-init writes during boot 1 only take effect from boot 2. A VM that works
+  once after creation proves nothing about its daily deallocate/start.
+- **The IP change was a coincidence of timing.** It only caused the first reboot. Look for what the failing boots have
+  in common before blaming the last change.
+- **RHEL 9 on Azure with accelerated networking:** RHEL's `rename_device` (`60-net.rules`) matches cloud-init's
+  `ifcfg-eth0` `HWADDR` by MAC only, so it also hits the VF. Mask it (`/etc/udev/rules.d/60-net.rules -> /dev/null`)
+  before the second boot. This is now the baseline for every Rocky 9 VM
+  ([ADR-034](decisions.md#adr-034-rocky-linux-9-on-accelerated-networking-mask-60-netrules-before-the-second-boot)).
+- **A failed udev rename aborts the whole event**: properties from every other rule (here `NM_UNMANAGED`) are lost.
+- **After every start on MANA sizes, check:** `eth1` has no IP and `udevadm info` shows `NM_UNMANAGED=1`.
+- **Without the agent there is still a way in:** Serial Console → GRUB `e` → `rd.break` → `chroot /sysroot`. The
+  guest's own logs (`/var/log/messages`, `/var/log/cloud-init.log`) keep every boot, including the good one.
+- **A Run Command that couldn't run can still run later.** It may execute hours afterwards, when the agent recovers,
+  even though it shows "Failed" (observed; docs not checked).
 
 ### Sources
 - Static private IP (portal path; the VM restarts): <https://learn.microsoft.com/en-us/azure/virtual-network/ip-services/virtual-networks-static-private-ip> (verified 2026-11-23)
 - Boot diagnostics / serial console prerequisites: <https://learn.microsoft.com/en-us/azure/virtual-machines/boot-diagnostics>, <https://learn.microsoft.com/en-us/troubleshoot/azure/virtual-machines/linux/serial-console-linux> (verified 2026-11-23)
 - Accelerated networking overview: <https://learn.microsoft.com/en-us/azure/virtual-network/accelerated-networking-overview> (verified 2026-11-22)
 - MANA overview: <https://learn.microsoft.com/en-us/azure/virtual-network/accelerated-networking-mana-overview> (verified 2026-11-22)
+- How accelerated networking works (IP only on the synthetic NIC; data path switch messages normal; `rp_filter=2`): <https://learn.microsoft.com/azure/virtual-network/accelerated-networking-how-it-works> (verified 2026-11-24)
+- azure-vm-utils (udev rule; Rocky 9.8+ ships it): <https://learn.microsoft.com/azure/virtual-machines/linux/azure-virtual-machine-utilities> (verified 2026-11-24)
+- MANA on Linux (minimum kernels): <https://learn.microsoft.com/azure/virtual-network/accelerated-networking-mana-linux> (verified 2026-11-24)
+- cloud-init 24.4 Azure datasource (network config applied per boot): <https://docs.cloud-init.io/en/24.4/reference/datasources/azure.html> (verified 2026-11-24)
+- Serial console GRUB / single-user mode (RHEL 7/8 text only, `rd.break`): <https://learn.microsoft.com/troubleshoot/azure/virtual-machines/linux/serial-console-grub-single-user-mode> (verified 2026-11-24)
+- udev(7), systemd 252 (`/etc` overrides `/usr/lib`; a `/dev/null` symlink disables a rules file): <https://www.freedesktop.org/software/systemd/man/252/udev.html> (verified 2026-11-24)
+- Red Hat Bugzilla 1990786 (same bug on RHEL 9.0; failed rename discards `NM_UNMANAGED`; workaround: remove `60-net.rules` and `dracut -f`): <https://bugzilla.redhat.com/show_bug.cgi?id=1990786> (verified 2026-11-24)
+- NetworkManager.conf (`driver:` device spec, `no-auto-default`, `[device] managed`): <https://networkmanager.dev/docs/api/latest/NetworkManager.conf.html> (verified 2026-11-24, unversioned page)
 - How accelerated networking works in Linux VMs: <https://learn.microsoft.com/en-us/azure/virtual-network/accelerated-networking-how-it-works> (URL to verify)

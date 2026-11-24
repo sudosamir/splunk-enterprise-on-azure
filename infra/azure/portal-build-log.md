@@ -30,9 +30,10 @@ Planned order:
    registers itself~~ done, see entry 5
 6. ~~`gw-01`: image `resf:rockylinux-x86_64:9-base` (Gen2, ADR-025; record the exact version; Marketplace terms
    accepted at Create), size **D2s_v6** (ADR-026), NIC/static IP 10.10.5.10, NIC NSG None, public IP `pip-gw-01`
-   (ADR-023), tags~~ built, see entry 6. Open: auto-shutdown with notification (ADR-027) and the Tailscale bootstrap
-   (blocked by ISS-016)
-7. NAT gateway `ng-splunklab-gwc` + `pip-ng-splunklab-gwc` on the Splunk subnets (ADR-023): just before the first
+   (ADR-023), tags~~ built, see entry 6
+7. ~~`gw-01` follow-up: guest fix (ISS-016, ADR-034), Tailscale bootstrap, Auto-shutdown (ADR-027)~~ done, see entry 7.
+   Open: the Auto-shutdown first-trigger test and tags on the schedule resource
+8. NAT gateway `ng-splunklab-gwc` + `pip-ng-splunklab-gwc` on the Splunk subnets (ADR-023): just before the first
    Splunk VM (Phase 2), because it bills 24/7 from creation
 
 ### 1. Budget: budget-splunklab-monthly
@@ -287,3 +288,32 @@ Planned order:
   `vtpm_enabled`, `disk_controller_type`), `azurerm_network_interface` (set `private_ip_address_allocation = "Static"`
   and `10.10.5.10` **at creation**, which avoids the IP-change deallocate/start), `azurerm_public_ip`,
   `azurerm_marketplace_agreement` (TODO (phase 6): verify names and arguments)
+
+### 7. gw-01 follow-up: guest fix, Tailscale bootstrap, Auto-shutdown
+- Date: 2026-11-24 · Phase: 1 · Related ADR: ADR-034, ADR-024, ADR-032, ADR-027 · Issue: ISS-016
+- Blade / path: Portal › Virtual machines › `gw-01` › Help › Serial console; Operations › Run command; Operations ›
+  Auto-shutdown; Tailscale console › Settings › Keys
+
+| Step | Setting | Value | Why / default? |
+|---|---|---|---|
+| Guest fix (Serial console, GRUB `rd.break`) | `/etc/udev/rules.d/60-net.rules` | symlink → `/dev/null`, then `touch /.autorelabel` | ISS-016 / ADR-034. Every Rocky 9 VM needs it before its 2nd boot |
+| Run Command | Bootstrap part 1 (`infra/tailscale/gw-01-bootstrap.sh`) | Ran by itself at the first healthy boot (the 2026-11-23 command, queued) | Tailscale 1.104.7, `tailscaled` enabled, IP forwarding on; firewalld inactive, so no masquerade |
+| Tailscale console › Keys | Auth key | Reusable off, 1 day, Ephemeral off, Tags `tag:subnet-router` (no "pre-approved" option shown: device approval is off) | ADR-032 |
+| Run Command | Bootstrap part 2 | `tailscale up --auth-key=<redacted> --advertise-routes=10.10.0.0/16,168.63.129.16/32 --accept-dns=false` | Typed in the portal only. Routes auto-approved, expiry disabled |
+| Auto-shutdown | Enabled / time / time zone | On / **1:00:00 AM** / **(UTC+04:00)** (Samir's local zone; the stored ID is a Windows time zone name) | ADR-027: local time zone set explicitly (the default is UTC) |
+| Auto-shutdown | Notification | Yes, email 30 min before (address stays in Azure); no webhook | ADR-027 |
+
+- Verification:
+  - Run Command checks (ISS-016 Verification): `eth1` has no IP, `NM_UNMANAGED=1`, agent Ready, also after a
+    deallocate/start.
+  - Tailscale console: `gw-01` managed by `tag:subnet-router`, Subnets approved.
+  - From the laptop: `tailscale ping` is direct, `Resolve-DnsName gw-01.splunklab.internal` → 10.10.5.10, and
+    `ssh gw-01` works (host key fingerprint checked).
+  - `az resource show ... --resource-type Microsoft.DevTestLab/schedules -n shutdown-computevm-gw-01` →
+    `time: 0100`, `status: Enabled`, notification `Enabled`.
+  - TODO (phase 1): the first trigger isn't verified. A test at 17:45, saved at 17:43, had not fired 3 min later.
+    Re-test with a lead of more than 10 minutes.
+  - TODO (phase 1): the schedule resource has only the policy's `created-on` tag (the blade has no tags field). Add the
+    ADR-022 tags with `az tag update --operation Merge`.
+- Terraform resources: `azurerm_dev_test_global_vm_shutdown_schedule`; the `60-net.rules` mask goes into cloud-init /
+  custom data (ADR-034 TODO (phase 2)) (TODO (phase 6): verify names and arguments)

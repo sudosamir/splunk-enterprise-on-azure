@@ -1,6 +1,6 @@
 # Tailscale tailnet policy (tags, grants, auto-approvers, tests)
 
-> Verified on: Tailscale admin console (Personal plan), 2026-11-23 · Status: Draft
+> Verified on: Tailscale admin console (Personal plan), 2026-11-23; `gw-01` joined and tested 2026-11-24 (Tailscale 1.104.7) · Status: Draft
 
 ## What it is
 - The **tailnet policy file** (HuJSON) decides who may tag devices, who may reach what, and which routes are approved
@@ -38,7 +38,28 @@
 Auth key for `gw-01`: **one-off, not ephemeral, tag `tag:subnet-router`, 1 day, pre-approved**. Generate it at build
 time and type it only into Run Command (never chat, never a file).
 
+## How a connection forms (control plane vs data plane)
+| | Control plane (console / coordination server) | Data plane (`tailscaled` on each device) |
+|---|---|---|
+| Job | Phone book + rulebook: identities, public keys, 100.x IPs, policy, route approval, DNS settings | Encrypted WireGuard tunnels **directly between devices** |
+| Sees traffic? | No | Only the two endpoints can decrypt |
+
+1. Each device creates a WireGuard key pair. The private key never leaves the device.
+2. Login: users with their account; `gw-01` with the tagged auth key. The control plane assigns a 100.x address
+   (100.64.0.0/10, RFC 6598 shared space, never routed on the internet) and auto-approves the routes.
+3. Each device gets a **netmap**: its allowed peers' keys, addresses, endpoints and routes. The laptop then sends
+   `10.10.0.0/16` and `168.63.129.16/32` into the Tailscale adapter.
+4. Tunnel: **direct** UDP to the peer's endpoint (`gw-01`: public IP:41641, NSG allows it); otherwise a **DERP**
+   relay (still end-to-end encrypted).
+5. `gw-01` decrypts, then forwards to VNet addresses out of `eth0` with SNAT (ADR-028).
+
+- If the control plane is down: existing connections keep working (cached netmap). Joins, policy and route changes
+  fail. VNet hosts behind the subnet router stay reachable.
+- (Facts from Claude's explanation, 2026-11-24. "How Tailscale works": URL to verify)
+
 ## Gotchas
+- **Windows `nslookup` ignores Tailscale's split DNS.** The Windows app adds NRPT rules; `nslookup` asks the adapter's
+  server directly (e.g. a public resolver) and gets NXDOMAIN. Test with `Resolve-DnsName` (PowerShell) or WSL `getent hosts`.
 - **Placeholders:** `<admin-email>` means replace *including* the brackets, or the tests fail with
   `want: Accept, got: Drop` (ISS-015).
 - **Grants-only = deny by default:** verified by our save-time tests (2026-11-23). The ACL docs only say that "no
@@ -55,7 +76,11 @@ time and type it only into Run Command (never chat, never a file).
 ## Verify / troubleshoot
 - Console › Access controls › **Tests**; **Preview rules** before saving.
 - Console › Machines › device › **Subnets**: routes approved?
-- On a client: `tailscale status`, `tailscale ping <device>` (TODO (phase 1): run once `gw-01` has joined).
+- On a client:
+  - `tailscale status`: `gw-01  tagged-devices  linux`
+  - `tailscale ping gw-01`: `via <ip>:41641` means direct; `via DERP(xxx)` means relayed
+- Routes and DNS from the laptop: `ping 10.10.5.10`, `Resolve-DnsName gw-01.splunklab.internal` (PowerShell), or
+  `getent hosts gw-01.splunklab.internal` (WSL). All verified 2026-11-24.
 
 ## Official docs
 - Policy syntax (`tagOwners`, `autoApprovers`, `tests`): <https://tailscale.com/kb/1337/policy-syntax>

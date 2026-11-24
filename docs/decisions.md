@@ -39,6 +39,7 @@ Source URLs were opened and checked on 2026-11-21 unless marked otherwise.
 | [ADR-031](#adr-031-claude-code-permissions-interpreters-prompt-exact-hosts-where-customers-own-subdomains) | Claude Code permissions: interpreters prompt; exact hosts where customers own subdomains | 2026-11-22 | Accepted | 1 |
 | [ADR-032](#adr-032-tailnet-policy-tagged-subnet-router-least-privilege-grants-auto-approved-routes) | Tailnet policy: tagged subnet router, least-privilege grants, auto-approved routes | 2026-11-23 | Accepted | 1 |
 | [ADR-033](#adr-033-screenshots-raw-ones-stay-local-cleaned-copies-in-docsimages-leak-check-blocks-images-elsewhere) | Screenshots: raw ones stay local, cleaned copies in docs/images, leak check blocks images elsewhere | 2026-11-24 | Accepted | 1 |
+| [ADR-034](#adr-034-rocky-linux-9-on-accelerated-networking-mask-60-netrules-before-the-second-boot) | Rocky Linux 9 on accelerated networking: mask 60-net.rules before the second boot | 2026-11-24 | Accepted | 1 |
 
 ---
 
@@ -1546,3 +1547,64 @@ Web:
 
 ### Related
 - ADRs: ADR-019
+
+## ADR-034: Rocky Linux 9 on accelerated networking: mask 60-net.rules before the second boot
+
+- **Date:** 2026-11-24 · **Status:** Accepted · **Phase:** 1
+
+### Context
+- All lab VMs run `resf:rockylinux-x86_64:9-base` ([ADR-025](#adr-025-rocky-linux-9-image-resf-9-base-gen2)) on
+  Dsv6/Dsv7 sizes ([ADR-026](#adr-026-vm-sizes-current-generation-only)), which require accelerated networking with
+  MANA.
+- The VF shares the synthetic NIC's MAC. Microsoft: *"IP addresses are assigned only to the synthetic interface"*.
+- [ISS-016](issues.md#iss-016-gw-01-vm-agent-unresponsive-after-the-private-ip-change-mana-vf-eth1-got-an-ip): from
+  the **second boot** on, RHEL's `60-net.rules` runs `rename_device`.
+  - The rule comes from `initscripts-rename-device`, which `initscripts` requires.
+  - `rename_device` matches cloud-init's `ifcfg-eth0` `HWADDR` **by MAC only** and tries to rename the VF to `eth0`.
+  - The rename fails, udev discards the VF's `NM_UNMANAGED=1`, and NetworkManager runs DHCP on the VF. The agent goes
+    unresponsive.
+  - Boot 1 is fine because cloud-init writes `ifcfg-eth0` after udev has named the NICs.
+- The same bug was reported on RHEL 9.0 (Bugzilla 1990786, Mellanox VFs); no shipped fix was found.
+- On Azure, cloud-init rewrites the network config on every boot (Bugzilla 2144898), so editing `ifcfg-eth0`
+  doesn't last.
+- Masking `60-net.rules` fixed `gw-01`, verified 2026-11-24 after a reboot and after a deallocate/start.
+
+### Options considered
+| Option | Pros | Cons |
+|---|---|---|
+| **A: Baseline for every Rocky 9 VM**: mask before the 2nd boot + post-start check | Prevents the outage on every Splunk node; one documented rule; reusable in Phase 6 (cloud-init/Terraform) | Must be applied at creation or first boot; re-check per image version |
+| B: `gw-01` only; decide per VM in Phase 2 | No commitment yet | Easy to forget; the first Splunk VM breaks on its 2nd boot |
+
+Alternatives to the mask itself were rejected in ISS-016:
+- removing `initscripts-rename-device` (`initscripts` requires it, so dnf would remove more)
+- a NetworkManager-only guard (the udev event still fails)
+- editing `ifcfg-eth0` (cloud-init rewrites it)
+
+### Decision
+**A** (Samir, 2026-11-24).
+- Every Rocky Linux 9 VM in the lab gets `/etc/udev/rules.d/60-net.rules -> /dev/null` before its second boot.
+- After every start, and in each VM's first-boot checks: the VF (`eth1`) has no IP, and `udevadm info` shows
+  `NM_UNMANAGED=1`.
+- TODO (phase 2): decide how it's applied at creation (cloud-init custom data at create vs a first-boot Run Command)
+  before the first Splunk VM.
+
+### Consequences
+- It turns off `HWADDR`-based renaming for all NICs. That isn't needed: `net.ifnames=0` and cloud-init's driver-aware
+  `70-persistent-net.rules` already name `eth0`.
+- Applied at runtime (cloud-init or Run Command), the link should inherit the `udev_rules_t` label from its
+  directory (check with `ls -Z`). Only the `rd.break` path needs `touch /.autorelabel`.
+- After each VM's first kernel update, run `lsinitrd | grep -E '60-net|rename_device'`. Whether dracut honours the
+  `/etc` mask is not documented.
+- Re-check with each new image version. If a fix ships, supersede this ADR.
+- The post-start check joins the ADR-025 first-boot checks and the `scripts/` lab start tooling.
+
+### Sources (verified 2026-11-24 via docs-verifier)
+- How accelerated networking works: <https://learn.microsoft.com/azure/virtual-network/accelerated-networking-how-it-works>
+- azure-vm-utils (udev rule `10-azure-unmanaged-sriov.rules`): <https://learn.microsoft.com/azure/virtual-machines/linux/azure-virtual-machine-utilities>
+- udev(7), systemd 252 (`/etc` overrides `/usr/lib`; `/dev/null` symlink disables a rules file): <https://www.freedesktop.org/software/systemd/man/252/udev.html>
+- Red Hat Bugzilla 1990786 (failed rename discards `NM_UNMANAGED`; workaround: remove `60-net.rules`): <https://bugzilla.redhat.com/show_bug.cgi?id=1990786>
+- Red Hat Bugzilla 2144898 (cloud-init rewrites the network config on every boot on Azure): <https://bugzilla.redhat.com/show_bug.cgi?id=2144898>
+
+### Related
+- ADRs: ADR-025, ADR-026, ADR-027
+- Issues: ISS-016

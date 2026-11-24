@@ -106,8 +106,11 @@ Sources (verified 2026-11-21):
   non-interactive, so `tailscale up` uses a tagged, one-off, short-lived auth key (treat it as a secret and never put it in the repo).
   Check the VM agent status is *Ready* **before** generating the auth key. Without the agent, Run Command and every
   extension (including the portal's password/SSH-key reset, VMAccess) fail, while cloud-init still provisions the VM.
-  The serial console is a weak fallback: it needs a password user (`labadmin` is key-only) and boot diagnostics.
-  Practical fallback: delete and redeploy `gw-01` (no state yet).
+  Fallback when the agent is down: Serial Console (boot diagnostics on) + GRUB `rd.break` + `chroot /sysroot`. That
+  gives a root shell with no password and no network (ISS-016,
+  [`serial-console-rescue`](../../notes/azure/serial-console-rescue.md)).
+  Every Rocky 9 VM needs the `60-net.rules` mask before its 2nd boot, or the agent breaks
+  ([ADR-034](../decisions.md#adr-034-rocky-linux-9-on-accelerated-networking-mask-60-netrules-before-the-second-boot)).
 
 ### SNAT, DNS path and other design points
 1. **SNAT: decided, keep it on; revisit in Phase 3** ([ADR-028](../decisions.md#adr-028-tailscale-subnet-router-keeps-snat-on-revisit-in-phase-3)).
