@@ -56,7 +56,8 @@ Blueprint section numbers refer to [`exam/splk-1003-blueprint-map.md`](exam/splk
 - [x] SSH to `gw-01` over the tailnet, key auth only
 - [ ] `scripts/` lab start/stop/status by tag, always `--subscription "Samir"` (no CLI cost output yet: ISS-014)
       (all three written 2026-11-24, ADR-035; open: first real `lab-start` and `lab-stop` runs)
-- [ ] Every setting logged in [`infra/azure/portal-build-log.md`](../infra/azure/portal-build-log.md); notes for VNet/NSG/Tailscale
+- [x] Every setting logged in [`infra/azure/portal-build-log.md`](../infra/azure/portal-build-log.md); notes for VNet/NSG/Tailscale
+      (re-checked and written 2026-11-24; the notes are still Draft)
 
 **Blueprint:** none (Azure foundations).
 **Done when:**

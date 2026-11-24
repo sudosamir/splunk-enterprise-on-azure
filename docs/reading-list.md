@@ -62,7 +62,8 @@ journals, and to see when we last checked it.
 ## Azure: networking and DNS
 | Page | Why we read it | Cited in | Checked |
 |---|---|---|---|
-| [VNet FAQ](https://learn.microsoft.com/en-us/azure/virtual-network/virtual-networks-faq) | 5 reserved IPs per subnet | ADR-011, [network.md](architecture/network.md) | 2026-11-21 |
+| [VNet overview](https://learn.microsoft.com/en-us/azure/virtual-network/virtual-networks-overview) | What a VNet is; default routing between subnets; its "outbound by default" doesn't fit private subnets | [vnet-subnets](../notes/azure/vnet-subnets.md) | 2026-11-24 |
+| [VNet FAQ](https://learn.microsoft.com/en-us/azure/virtual-network/virtual-networks-faq) | 5 reserved IPs per subnet; nothing on the split 100.64.0.0/10 routes (opened 2026-11-24) | ADR-011, [network.md](architecture/network.md), [vnet-subnets](../notes/azure/vnet-subnets.md) | 2026-11-21 |
 | [NSG overview](https://learn.microsoft.com/en-us/azure/virtual-network/network-security-groups-overview) | Default rules | ADR-011, ADR-024, [nsg](../notes/azure/nsg.md), [network.md](architecture/network.md) | 2026-11-21 |
 | [How NSGs filter traffic](https://learn.microsoft.com/en-us/azure/virtual-network/network-security-group-how-it-works) | Subnet + NIC NSG evaluation order | ADR-024, [nsg](../notes/azure/nsg.md), [network.md](architecture/network.md) | 2026-11-21 |
 | [Service tags](https://learn.microsoft.com/en-us/azure/virtual-network/service-tags-overview) | What `VirtualNetwork` includes | ADR-011, ADR-024, [nsg](../notes/azure/nsg.md) | 2026-11-21 |
@@ -72,8 +73,9 @@ journals, and to see when we last checked it.
 | [Default outbound access](https://learn.microsoft.com/en-us/azure/virtual-network/ip-services/default-outbound-access) | Private subnets by default | ADR-011, ADR-023, [outbound-and-private-subnets](../notes/azure/outbound-and-private-subnets.md) | 2026-11-21 |
 | [Private subnets by default (Tech Community blog)](https://techcommunity.microsoft.com/t5/azure-networking-blog/private-subnets-by-default-in-azure-virtual-networks-what/ba-p/4513778) | Background on the 2026 change | [azure-environment.md](azure-environment.md) | to verify |
 | [NAT gateway overview](https://learn.microsoft.com/en-us/azure/nat-gateway/nat-overview) | Outbound for Splunk subnets | ADR-023, [outbound-and-private-subnets](../notes/azure/outbound-and-private-subnets.md) | 2026-11-21 |
-| [Virtual network traffic routing](https://learn.microsoft.com/en-us/azure/virtual-network/virtual-networks-udr-overview) | System routes, UDRs, IP forwarding | ADR-023, ADR-028, [outbound-and-private-subnets](../notes/azure/outbound-and-private-subnets.md) | 2026-11-22 |
-| [Network interface settings](https://learn.microsoft.com/en-us/azure/virtual-network/virtual-network-network-interface) | NIC IP forwarding | ADR-028 | 2026-11-22 |
+| [Virtual network traffic routing](https://learn.microsoft.com/en-us/azure/virtual-network/virtual-networks-udr-overview) | System routes, UDRs, IP forwarding, longest prefix match | ADR-023, ADR-028, [outbound-and-private-subnets](../notes/azure/outbound-and-private-subnets.md), [vnet-subnets](../notes/azure/vnet-subnets.md) | 2026-11-24 |
+| [Diagnose a VM routing problem](https://learn.microsoft.com/en-us/azure/virtual-network/diagnose-network-routing-problem) | Effective routes; same longest-prefix rule | [vnet-subnets](../notes/azure/vnet-subnets.md) | 2026-11-24 |
+| [Network interface settings](https://learn.microsoft.com/en-us/azure/virtual-network/virtual-network-network-interface) | NIC IP forwarding | ADR-028, [vnet-subnets](../notes/azure/vnet-subnets.md) | 2026-11-24 |
 | [Name resolution for VMs](https://learn.microsoft.com/en-us/azure/virtual-network/virtual-networks-name-resolution-for-vms-and-role-instances) | Azure-provided DNS | ADR-029 | 2026-11-22 |
 | [Private DNS overview](https://learn.microsoft.com/en-us/azure/dns/private-dns-overview) | Private zones | ADR-029 | 2026-11-22 |
 | [Private DNS zone](https://learn.microsoft.com/en-us/azure/dns/private-dns-privatednszone) | Zone and VNet links | ADR-029 | 2026-11-22 |
@@ -135,10 +137,10 @@ journals, and to see when we last checked it.
 ## Tailscale and WireGuard
 | Page | Why we read it | Cited in | Checked |
 |---|---|---|---|
-| [Subnet routers (KB 1019)](https://tailscale.com/kb/1019/subnets) | How `gw-01` works; routes under Machines › Subnets; firewalld masquerade | ADR-012, ADR-017, ADR-024, ADR-028, ADR-032, [network.md](architecture/network.md), [tailscale-tailnet-policy](../notes/linux/tailscale-tailnet-policy.md) | 2026-11-23 |
-| [Tailscale on an Azure Linux VM (KB 1142)](https://tailscale.com/kb/1142/cloud-azure-linux) | Install steps on Azure | ADR-012, ADR-024, ADR-028, ADR-029, [network.md](architecture/network.md) | 2026-11-22 |
+| [Subnet routers (KB 1019)](https://tailscale.com/kb/1019/subnets) | How `gw-01` works; routes under Machines › Subnets; firewalld masquerade | ADR-012, ADR-017, ADR-024, ADR-028, ADR-032, [network.md](architecture/network.md), [tailscale-tailnet-policy](../notes/linux/tailscale-tailnet-policy.md), [tailscale-subnet-router](../notes/linux/tailscale-subnet-router.md) | 2026-11-24 |
+| [Tailscale on an Azure Linux VM (KB 1142)](https://tailscale.com/kb/1142/cloud-azure-linux) | Install steps on Azure; no UDR or NIC IP forwarding | ADR-012, ADR-024, ADR-028, ADR-029, [network.md](architecture/network.md), [tailscale-subnet-router](../notes/linux/tailscale-subnet-router.md) | 2026-11-24 |
 | [Azure reference architecture (KB 1314)](https://tailscale.com/kb/1314/azure-reference-architecture) | Patterns for Azure | ADR-012, ADR-024, [network.md](architecture/network.md), [azure-environment.md](azure-environment.md) | 2026-11-21 |
-| [Azure reference architecture (docs path)](https://tailscale.com/docs/reference/reference-architectures/azure) | Probably the same page at its newer path (to verify) | ADR-023, ADR-029, [outbound-and-private-subnets](../notes/azure/outbound-and-private-subnets.md) | 2026-11-22 |
+| [Azure reference architecture (docs path)](https://tailscale.com/docs/reference/reference-architectures/azure) | Probably the same page at its newer path (to verify); no UDR for 100.64.0.0/10 | ADR-023, ADR-029, [outbound-and-private-subnets](../notes/azure/outbound-and-private-subnets.md) | 2026-11-24 |
 | [Firewall ports (KB 1082)](https://tailscale.com/kb/1082/firewall-ports) | 443, 3478/UDP, 41641/UDP | ADR-012, ADR-023, ADR-024, [network.md](architecture/network.md) | 2026-11-21 |
 | [Connection types (KB 1257)](https://tailscale.com/kb/1257/connection-types) | Direct vs relayed (DERP) | ADR-023 | 2026-11-21 |
 | [Hard NAT issues](https://tailscale.com/docs/reference/troubleshooting/network-configuration/hard-nat-issues) | Why a NAT gateway forces relays | ADR-023 | 2026-11-21 |
@@ -159,7 +161,7 @@ journals, and to see when we last checked it.
 | [Install on Linux (KB 1031)](https://tailscale.com/kb/1031/install-linux) | Install script covers RHEL derivatives | (not cited) | 2026-11-23 |
 | [Tailscale package repos](https://pkgs.tailscale.com/stable/) | `rhel/9` dnf repo | [gw-01-bootstrap.sh](../infra/tailscale/gw-01-bootstrap.sh) | 2026-11-23 |
 | [Tailscale pricing](https://tailscale.com/pricing) | Personal plan: 6 users, 50 tagged resources | (not cited) | 2026-11-23 |
-| [Site-to-site (KB 1214)](https://tailscale.com/kb/1214/site-to-site) | SNAT off, for later | ADR-028 | 2026-11-22 |
+| [Site-to-site (KB 1214)](https://tailscale.com/kb/1214/site-to-site) · [docs path](https://tailscale.com/docs/features/site-to-site) | SNAT off, for later; generic return-route advice | ADR-028, [tailscale-subnet-router](../notes/linux/tailscale-subnet-router.md) | 2026-11-24 |
 | [WireGuard protocol](https://www.wireguard.com/protocol/) | What Tailscale is built on | ADR-024 | 2026-11-21 |
 
 ## Rocky Linux

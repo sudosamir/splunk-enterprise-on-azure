@@ -32,9 +32,13 @@ Planned order:
    accepted at Create), size **D2s_v6** (ADR-026), NIC/static IP 10.10.5.10, NIC NSG None, public IP `pip-gw-01`
    (ADR-023), tags~~ built, see entry 6
 7. ~~`gw-01` follow-up: guest fix (ISS-016, ADR-034), Tailscale bootstrap, Auto-shutdown (ADR-027)~~ done, see entry 7.
-   Open: the Auto-shutdown first-trigger test and tags on the schedule resource
+   Open: the Auto-shutdown first-trigger test (ISS-017)
 8. NAT gateway `ng-splunklab-gwc` + `pip-ng-splunklab-gwc` on the Splunk subnets (ADR-023): just before the first
    Splunk VM (Phase 2), because it bills 24/7 from creation
+
+Re-check 2026-11-24 (laptop WSL, read-only `az`), all as logged: VNet, subnets and NSG associations (entries 3–4), all
+custom NSG rules (4), DNS link and `gw-01` record (5), `gw-01`'s size, NIC and `pip-gw-01` settings (6), the Auto-shutdown
+schedule and its tags (7). Not re-checked: entries 1–2, and the VM's image, disk and security settings in entry 6.
 
 ### 1. Budget: budget-splunklab-monthly
 - Date: 2026-11-21 · Phase: 1 · Related ADR: ADR-023 (fixed costs the budget must cover)
@@ -234,8 +238,8 @@ Planned order:
   Create-VM experience** (banner "This is a preview of a new Create-VM experience"); tabs Basics, Disks, Networking,
   Management, Monitoring, Advanced, Tags, Review + create. Static IP afterwards: VM › Networking › network interface
   (`gw-01297`) › Settings › IP configurations › ipconfig1.
-- **Status: built, but the Tailscale bootstrap is blocked by [ISS-016](../../docs/issues.md)** (VM agent unresponsive
-  since the IP change). Deallocated 2026-11-24.
+- **Status: built.** The Tailscale bootstrap was blocked by [ISS-016](../../docs/issues.md) (VM agent unresponsive since
+  the IP change); fixed and finished in entry 7.
 
 | Tab / pane | Setting | Value | Why / default? |
 |---|---|---|---|
@@ -259,7 +263,7 @@ Planned order:
 | Networking | Private IP | No field in the wizard: Azure assigned 10.10.5.4 (dynamic) | Changed after Create (last row) |
 | Management | Defender, managed identity, Entra ID login, backup, site recovery, periodic assessment, hotpatch | Defaults / off | |
 | Management | Patch orchestration / IMDS + WireServer enforcement | Image default / Disabled (defaults) | |
-| Management | **Auto-shutdown** | **Off for now** (Samir's choice) | ADR-027 still applies: add it on VM › Operations › Auto-shutdown before relying on `gw-01` unattended |
+| Management | **Auto-shutdown** | **Off at Create** (Samir's choice) | Enabled 2026-11-24 on VM › Operations › Auto-shutdown (ADR-027): see entry 7 |
 | Monitoring | Alerts / Boot diagnostics / OS guest diagnostics / health monitoring | Off / **On (managed storage account, free)** / off / off | The serial log diagnosed ISS-016 |
 | Advanced | Extensions, VM applications, custom data (cloud-init), capacity reservation | None | ADR-024: no secrets in custom data |
 | Tags | owner / project / env / role | `samir` / `splunk-lab` / `lab` / **`gateway`**, each "All resources selected" | ADR-022 (`role=gateway` is our value for `gw-01` and everything created with it) |

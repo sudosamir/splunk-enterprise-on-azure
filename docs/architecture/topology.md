@@ -74,7 +74,9 @@ flowchart LR
   idx2 <-->|"replication 9887"| idx3
 
   %% control / management flows (dashed)
-  laptop -.->|"SSH 22, Web 8000"| gw
+  laptop -.->|"SSH, Splunk Web via tailnet"| gw
+  gw -.->|"SSH 22 (every node), Web 8000"| SEARCH
+  gw -.->|"SSH 22, Web 8000 (MC)"| MGMT
   m1 -.->|"bundle push, peer mgmt 8089"| IDX
   m1 -.->|"peer list to search heads 8089"| SEARCH
   m1 -.->|"deployer push 8089"| SEARCH
@@ -85,6 +87,9 @@ flowchart LR
 ```
 
 Notes on the diagram:
+- The laptop's tunnel (WireGuard) ends at `gw-01`; SSH and Splunk Web sessions end on the **nodes behind it**. SSH goes to
+  every node; only the search and management arrows are drawn. The Phase 1 network, port by port:
+  [`network.md`](network.md#diagram-phase-1-as-built).
 - Remote UFs reach the indexers **through `gw-01`** (subnet router). With Tailscale's default SNAT, Azure nodes see
   `gw-01`'s IP as the source (ADR-012).
 - Deployment clients **poll** the DS (client-initiated on 8089). The arrow shows the control relationship, not who opens the connection.
