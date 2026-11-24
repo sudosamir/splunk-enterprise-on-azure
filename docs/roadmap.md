@@ -52,9 +52,10 @@ Blueprint section numbers refer to [`exam/splk-1003-blueprint-map.md`](exam/splk
 - [x] Tailscale subnet router on `gw-01` advertising 10.10.0.0/16 + 168.63.129.16/32; routes approved; laptop joined
 - [x] Decide SNAT behavior of the subnet router: keep SNAT on, revisit in Phase 3 (ADR-028)
 - [ ] Auto-shutdown on `gw-01`; first trigger verified as `PowerState/deallocated` (ADR-027) (set 01:00 UTC+4 on
-      2026-11-24; trigger not yet verified)
+      2026-11-24; two short-lead tests did not fire: ISS-017)
 - [x] SSH to `gw-01` over the tailnet, key auth only
 - [ ] `scripts/` lab start/stop/status by tag, always `--subscription "Samir"` (no CLI cost output yet: ISS-014)
+      (all three written 2026-11-24, ADR-035; open: first real `lab-start` and `lab-stop` runs)
 - [ ] Every setting logged in [`infra/azure/portal-build-log.md`](../infra/azure/portal-build-log.md); notes for VNet/NSG/Tailscale
 
 **Blueprint:** none (Azure foundations).

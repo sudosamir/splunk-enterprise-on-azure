@@ -21,6 +21,7 @@ Problems we hit, why they happened, how we fixed them, and what to remember. New
 | [ISS-014](#iss-014-az-consumption-usage-list-returns-no-cost-data) | 2026-11-22 | 1 | az CLI (Cost Management) | `az consumption usage list` returns no cost data | Workaround |
 | [ISS-015](#iss-015-tailnet-policy-save-rejected-test-placeholder-kept-its-angle-brackets) | 2026-11-23 | 1 | Tailscale (policy file) | Policy save rejected: test placeholder kept its angle brackets | Resolved |
 | [ISS-016](#iss-016-gw-01-vm-agent-unresponsive-after-the-private-ip-change-mana-vf-eth1-got-an-ip) | 2026-11-23 | 1 | Azure VM / MANA / guest networking | `gw-01` agent unresponsive after the private-IP change; MANA VF `eth1` got an IP | Resolved |
+| [ISS-017](#iss-017-auto-shutdown-did-not-fire-on-short-lead-tests) | 2026-11-24 | 1 | Azure Auto-shutdown schedule | Auto-shutdown did not fire on short-lead tests | Open |
 
 > Dates: these seven came up during the 2026-11-20/21 planning sessions; exact day per issue was not recorded.
 
@@ -747,3 +748,55 @@ Steps:
 - Red Hat Bugzilla 1990786 (same bug on RHEL 9.0; failed rename discards `NM_UNMANAGED`; workaround: remove `60-net.rules` and `dracut -f`): <https://bugzilla.redhat.com/show_bug.cgi?id=1990786> (verified 2026-11-24)
 - NetworkManager.conf (`driver:` device spec, `no-auto-default`, `[device] managed`): <https://networkmanager.dev/docs/api/latest/NetworkManager.conf.html> (verified 2026-11-24, unversioned page)
 - How accelerated networking works in Linux VMs: <https://learn.microsoft.com/en-us/azure/virtual-network/accelerated-networking-how-it-works> (URL to verify)
+
+---
+
+## ISS-017: Auto-shutdown did not fire on short-lead tests
+
+- **Date:** 2026-11-24
+- **Phase:** 1
+- **Component:** Azure Auto-shutdown (`Microsoft.DevTestLab/schedules`)
+- **Status:** Open
+
+### Symptom
+```
+Test 1 (session 06): time 17:45, saved 17:43. Not fired 3 min later; test dropped.
+Test 2 (session 07): time 19:24, set at 19:04. PowerState/running at 19:33, 19:34 and 19:35. No email.
+```
+All times UTC+4. Nothing in between shows a `deallocate` action in the activity log (queried at about 19:33; entries can
+arrive late).
+
+### Environment
+`gw-01` (D2s_v6, Germany West Central), schedule `shutdown-computevm-gw-01`: Enabled, `ComputeVmShutdownTask`, time zone
+UTC+4, email 30 minutes before, target `gw-01`. Laptop WSL, az CLI. Auto-shutdown was never seen to fire before.
+
+### Root cause
+Unknown. Checked or considered:
+- Ruled out: wrong time, time zone, status or target (read back after the change).
+- Documented rule, doesn't fit: a change within 30 minutes before the **previously** scheduled time takes effect the next
+  day. The previous time was 01:00, the edits were at 17:42 and 19:04.
+- Hypothesis, not documented: with a 30-minute notification, a run closer than 30 minutes is skipped.
+- Possible: a trigger delay (the docs state none).
+- Unexplained: one schedule write failed with `BadRequest` at 19:03:54. Session 07's own write (one) succeeded at 19:04.
+  It may have been a manual attempt; not confirmed.
+
+### Fix
+None yet. The time was set back to `0100` with `az resource update ... --set properties.dailyRecurrence.time=0100`
+(19:38), and `gw-01` was left running so that the 01:00 run tests the setting we keep.
+
+### Verification
+TODO (phase 1): after 01:00 on 2026-11-25, `scripts/lab-status.sh`:
+- `VM deallocated` (and nobody stopped it by hand): Auto-shutdown works, ADR-027 passes.
+- `VM stopped` or `VM running`: ADR-027 fails; choose another safety net.
+
+### Lesson
+- Test a schedule with a lead longer than its notification time: the email is visible evidence that the scheduler picked
+  up the change.
+- `PowerState/deallocated` is the only pass. The docs don't say whether Auto-shutdown deallocates.
+
+### Sources
+- DevTest Labs auto-shutdown (30-minute rule): <https://learn.microsoft.com/en-us/azure/devtest-labs/devtest-lab-auto-shutdown> (verified 2026-11-24)
+- Auto-shutdown a VM: <https://learn.microsoft.com/en-us/azure/virtual-machines/auto-shutdown-vm> (verified 2026-11-24)
+- REST, global schedules: <https://learn.microsoft.com/en-us/rest/api/dtl/global-schedules/create-or-update?view=rest-dtl-2018-09-15> (verified 2026-11-24)
+- VM states and billing: <https://learn.microsoft.com/en-us/azure/virtual-machines/states-billing> (verified 2026-11-24)
+- `az vm` reference (`auto-shutdown --time` is UTC): <https://learn.microsoft.com/en-us/cli/azure/vm> (verified 2026-11-24)

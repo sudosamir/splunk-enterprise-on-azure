@@ -57,6 +57,31 @@ time and type it only into Run Command (never chat, never a file).
   fail. VNet hosts behind the subnet router stay reachable.
 - (Facts from Claude's explanation, 2026-11-24. "How Tailscale works": URL to verify)
 
+### After a restart
+- `gw-01` rejoins by itself after a deallocate/start (verified 2026-11-24): the state on the OS disk holds the keys and
+  prefs (`tailscale debug prefs`: `WantRunning`, `AdvertiseRoutes`, `CorpDNS`), key expiry is off, the node isn't
+  ephemeral. The one-off auth key is not needed again.
+- While `gw-01` is down, the laptop loses `10.10.0.0/16` **and** `splunklab.internal` names, so it starts first and
+  stops last (`scripts/`).
+
+### Direct or relayed: `tailscale netcheck` (both ends, 2026-11-24)
+| | `gw-01` | Laptop |
+|---|---|---|
+| `MappingVariesByDestIP` | `false` (1:1 public IP) | **`true`** (hard NAT: another public port for each destination) |
+| `PortMapping` | none | none |
+
+Direct works because `gw-01` accepts UDP 41641 from any source (`Allow-Tailscale-Direct-In`, ADR-024). Between two hard
+NATs, expect a DERP relay. (Reading of the output: Claude, 2026-11-24; hard NAT page last checked 2026-11-21.)
+
+### MagicDNS vs split DNS (verified 2026-11-24 on Windows)
+| Name | Answered by | Result |
+|---|---|---|
+| `gw-01` | Tailscale's local resolver, from the netmap (MagicDNS) | CNAME to the MagicDNS name, tailnet address, TTL 0 |
+| `gw-01.splunklab.internal` | Azure Private DNS, query forwarded through the tunnel (split DNS) | 10.10.5.10, TTL 10 |
+
+`Get-DnsClientNrptPolicy` shows both namespaces, and the reverse zones of the tailnet ranges, pointing to Tailscale's
+local resolver. There is no reverse rule for 10.10.x.x.
+
 ## Gotchas
 - **Windows `nslookup` ignores Tailscale's split DNS.** The Windows app adds NRPT rules; `nslookup` asks the adapter's
   server directly (e.g. a public resolver) and gets NXDOMAIN. Test with `Resolve-DnsName` (PowerShell) or WSL `getent hosts`.

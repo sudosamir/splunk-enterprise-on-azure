@@ -40,6 +40,7 @@ Source URLs were opened and checked on 2026-11-21 unless marked otherwise.
 | [ADR-032](#adr-032-tailnet-policy-tagged-subnet-router-least-privilege-grants-auto-approved-routes) | Tailnet policy: tagged subnet router, least-privilege grants, auto-approved routes | 2026-11-23 | Accepted | 1 |
 | [ADR-033](#adr-033-screenshots-raw-ones-stay-local-cleaned-copies-in-docsimages-leak-check-blocks-images-elsewhere) | Screenshots: raw ones stay local, cleaned copies in docs/images, leak check blocks images elsewhere | 2026-11-24 | Accepted | 1 |
 | [ADR-034](#adr-034-rocky-linux-9-on-accelerated-networking-mask-60-netrules-before-the-second-boot) | Rocky Linux 9 on accelerated networking: mask 60-net.rules before the second boot | 2026-11-24 | Accepted | 1 |
+| [ADR-035](#adr-035-lab-start-checks-guests-over-ssh-plus-vm-agent-status) | lab-start checks guests over SSH plus VM agent status | 2026-11-24 | Accepted | 1 |
 
 ---
 
@@ -1607,4 +1608,38 @@ Alternatives to the mask itself were rejected in ISS-016:
 
 ### Related
 - ADRs: ADR-025, ADR-026, ADR-027
+- Issues: ISS-016
+
+---
+
+## ADR-035: lab-start checks guests over SSH plus VM agent status
+
+- **Date:** 2026-11-24 · **Status:** Accepted · **Phase:** 1
+
+### Context
+- [ADR-034](#adr-034-rocky-linux-9-on-accelerated-networking-mask-60-netrules-before-the-second-boot) requires a check after
+  every start: `eth1` has no IP and `NM_UNMANAGED=1`. `scripts/lab-start.sh` has to run it inside the guest.
+- ISS-016 broke the VM agent, and Run Command needs the agent.
+- The laptop reaches the VNet only through `gw-01` (Tailscale subnet router).
+
+### Options considered
+| Option | Pros | Cons |
+|---|---|---|
+| **A: SSH + agent status** | Tests the path we use; SSH fails fast; agent status is a read-only `az` call | Needs `gw-01` back on the tailnet and an `~/.ssh/config` entry per VM; the key must work without a prompt |
+| B: Azure Run Command | Needs no SSH or tailnet | Depends on the agent, which ISS-016 broke, so it can hang; runs as root; a state-changing call |
+| C: Agent status only | Simplest | Doesn't check `eth1` or `NM_UNMANAGED`; doesn't meet ADR-034 |
+
+### Decision
+**A** (Samir, 2026-11-24). For each VM: agent `Ready`, then SSH answers, then the ADR-034 check over SSH.
+
+### Consequences
+- The gateway starts first and must pass before the others start. `lab-stop.sh` deallocates it last.
+- TODO (phase 2): add an `~/.ssh/config` `Host` entry for each Splunk VM.
+- Checks on `gw-01` passed on 2026-11-24 (already running). TODO (phase 1): first real start.
+
+### Sources
+- None: our own design, no docs page opened for it. Background: ISS-016.
+
+### Related
+- ADRs: ADR-022, ADR-027, ADR-034
 - Issues: ISS-016

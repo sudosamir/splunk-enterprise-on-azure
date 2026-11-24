@@ -34,7 +34,10 @@ ls -lZ /etc/udev/rules.d/60-net.rules              # expect udev_rules_t (from r
   (Bugzilla 1990786).
 - Editing `ifcfg-eth0` doesn't last: cloud-init rewrites it on every boot.
 - "Data path switched to/from VF" kernel lines 2–3 times per boot are **normal**.
-- After a kernel update, check that the initramfs doesn't carry `60-net.rules`: `lsinitrd | grep -E '60-net|rename_device'`.
+- After a kernel update and **before the reboot**, check the **new** image by path (plain `lsinitrd` reads the running
+  kernel's): `sudo lsinitrd /boot/initramfs-<new-version>.img | grep -E '60-net|rename_device'` → nothing.
+  `sudo grubby --default-kernel` shows which kernel boots next. Verified 2026-11-24 (741.22.1 → 741.24.1): image clean,
+  and the mask survived a `systemd-udev` upgrade.
 
 ## Verify / troubleshoot
 ```bash

@@ -282,7 +282,7 @@ Planned order:
   - DNS autoregistration: `gw-01` → 10.10.5.4 (TTL 10) after Create, **→ 10.10.5.10 after the IP change**
     (verified: the record follows a private-IP change).
   - Portal Properties after the IP change: Agent status Ready, version 2.16 (later unresponsive: ISS-016); OS rocky 9.9.
-  - TODO (phase 1): check the tags on the NIC, OS disk and `pip-gw-01` (the `az resource list` check was not run).
+  - Tags on the NIC, OS disk and `pip-gw-01` checked 2026-11-24 (`az resource list`): all four ADR-022 tags, `role=gateway`.
 - Cost: compute $0.121/h while running; OS disk ~$1.20/month and `pip-gw-01` $3.65/month while they exist.
 - Terraform resources: `azurerm_linux_virtual_machine` (`source_image_reference` + `plan`, `secure_boot_enabled`,
   `vtpm_enabled`, `disk_controller_type`), `azurerm_network_interface` (set `private_ip_address_allocation = "Static"`
@@ -311,9 +311,11 @@ Planned order:
     `ssh gw-01` works (host key fingerprint checked).
   - `az resource show ... --resource-type Microsoft.DevTestLab/schedules -n shutdown-computevm-gw-01` →
     `time: 0100`, `status: Enabled`, notification `Enabled`.
-  - TODO (phase 1): the first trigger isn't verified. A test at 17:45, saved at 17:43, had not fired 3 min later.
-    Re-test with a lead of more than 10 minutes.
-  - TODO (phase 1): the schedule resource has only the policy's `created-on` tag (the blade has no tags field). Add the
-    ADR-022 tags with `az tag update --operation Merge`.
+  - TODO (phase 1): the first trigger isn't verified (ISS-017). Two short-lead tests on 2026-11-24 (17:45 saved at 17:43;
+    19:24 set at 19:04) did not fire. Back to `0100`; the 01:00 run on 2026-11-25 is the test.
+  - Schedule tags: the blade has no tags field, so the ADR-022 tags (`role=gateway`) were added 2026-11-24 with
+    `az tag update --operation Merge` (keeps the policy's `created-on`).
+  - Change only the time: `az resource update ... --set properties.dailyRecurrence.time=HHMM` (local time of the
+    schedule's time zone; kept the time zone, notification and tags). `az vm auto-shutdown --time` is UTC.
 - Terraform resources: `azurerm_dev_test_global_vm_shutdown_schedule`; the `60-net.rules` mask goes into cloud-init /
   custom data (ADR-034 TODO (phase 2)) (TODO (phase 6): verify names and arguments)

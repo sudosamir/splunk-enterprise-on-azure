@@ -45,7 +45,7 @@ journals, and to see when we last checked it.
 | Page | Why we read it | Cited in | Checked |
 |---|---|---|---|
 | [vCPU quotas](https://learn.microsoft.com/en-us/azure/virtual-machines/quotas) | Regional and family quotas | ADR-004, [azure-environment.md](azure-environment.md) | 2026-11-21 |
-| [VM states and billing](https://learn.microsoft.com/en-us/azure/virtual-machines/states-billing) | Stopped vs deallocated | ADR-001, ADR-027, [cost-and-budgets](../notes/azure/cost-and-budgets.md) | 2026-11-22 |
+| [VM states and billing](https://learn.microsoft.com/en-us/azure/virtual-machines/states-billing) | Stopped vs deallocated; doesn't mention auto-shutdown | ADR-001, ADR-027, ISS-017, [cost-and-budgets](../notes/azure/cost-and-budgets.md) | 2026-11-24 |
 | [Create and manage budgets](https://learn.microsoft.com/en-us/azure/cost-management-billing/costs/tutorial-acm-create-budgets) | Budgets only alert; evaluated every 24 h; forecasted alerts | [cost-and-budgets](../notes/azure/cost-and-budgets.md), [azure-environment.md](azure-environment.md) | 2026-11-23 |
 | [Understand Cost Management data](https://learn.microsoft.com/en-us/azure/cost-management-billing/costs/understand-cost-mgt-data) | Supported offers; data delay (8–24 h MCA, up to 72 h pay-as-you-go) | [cost-and-budgets](../notes/azure/cost-and-budgets.md), [azure-environment.md](azure-environment.md) | 2026-11-23 |
 | [Cost analysis quickstart (forecast)](https://learn.microsoft.com/en-us/azure/cost-management-billing/costs/quick-acm-cost-analysis) | Forecast = linear regression over recent history | [cost-and-budgets](../notes/azure/cost-and-budgets.md) | 2026-11-23 |
@@ -121,10 +121,13 @@ journals, and to see when we last checked it.
 | [Trusted launch (portal)](https://learn.microsoft.com/en-us/azure/virtual-machines/trusted-launch-portal) | Wizard settings | (not cited) | 2026-11-23 |
 | [Create a VM in the portal (Windows quickstart)](https://learn.microsoft.com/en-us/azure/virtual-machines/windows/quick-create-portal) | Auto-shutdown fields in the wizard | (not cited) | 2026-11-23 |
 | [Custom data](https://learn.microsoft.com/en-us/azure/virtual-machines/custom-data) | Why not cloud-init secrets | ADR-024 | 2026-11-21 |
-| [Auto-shutdown a VM](https://learn.microsoft.com/en-us/azure/virtual-machines/auto-shutdown-vm) | Safety net | ADR-027, [azure-environment.md](azure-environment.md) | 2026-11-23 |
-| [DevTest Labs auto-shutdown](https://learn.microsoft.com/en-us/azure/devtest-labs/devtest-lab-auto-shutdown) | Notification options | ADR-027 | 2026-11-22 |
+| [Auto-shutdown a VM](https://learn.microsoft.com/en-us/azure/virtual-machines/auto-shutdown-vm) | Safety net; says "shutting down", not deallocate | ADR-027, ISS-017, [azure-environment.md](azure-environment.md) | 2026-11-24 |
+| [DevTest Labs auto-shutdown](https://learn.microsoft.com/en-us/azure/devtest-labs/devtest-lab-auto-shutdown) | Notification options; changes within 30 min before the **old** time apply the next day | ADR-027, ISS-017 | 2026-11-24 |
+| [DevTest Labs REST: global schedules, create or update](https://learn.microsoft.com/en-us/rest/api/dtl/global-schedules/create-or-update?view=rest-dtl-2018-09-15) · [update](https://learn.microsoft.com/en-us/rest/api/dtl/global-schedules/update?view=rest-dtl-2018-09-15) | Schedule fields; PATCH changes tags only | ISS-017 | 2026-11-24 |
+| [ARM: Microsoft.DevTestLab/schedules](https://learn.microsoft.com/en-us/azure/templates/microsoft.devtestlab/schedules) | Same field descriptions; no trigger tolerance | ISS-017 | 2026-11-24 |
+| [Q&A 680735: auto-shutdown time update](https://learn.microsoft.com/en-us/answers/questions/680735/vm-auto-shut-down-time-update-doesnt-take-affect-i) | Moderator answer, not official docs: applies the 30-min rule to a VM | ISS-017 | 2026-11-24 |
 | [Start/Stop VMs v2 (archived)](https://learn.microsoft.com/en-us/previous-versions/azure/functions/start-stop-vms/overview) | Rejected option | ADR-027 | 2026-11-22 |
-| [`az vm` reference](https://learn.microsoft.com/en-us/cli/azure/vm) | `deallocate`, `list -d`; `create --private-ip-address` (recreate option) | ADR-027, ISS-016 | 2026-11-24 |
+| [`az vm` reference](https://learn.microsoft.com/en-us/cli/azure/vm) | `deallocate`, `list -d`; `create --private-ip-address` (recreate option); `auto-shutdown --time` is UTC | ADR-027, ISS-016, ISS-017 | 2026-11-24 |
 | [CAF resource abbreviations](https://learn.microsoft.com/en-us/azure/cloud-adoption-framework/ready/azure-best-practices/resource-abbreviations) | Naming prefixes | ADR-022 | 2026-11-21 |
 | [Azure tags](https://learn.microsoft.com/en-us/azure/azure-resource-manager/management/tag-resources) | Tag rules | ISS-010 | to verify |
 | [Azure CLI `--query`](https://learn.microsoft.com/cli/azure/query-azure-cli) | JMESPath in `az` | ISS-013 | to verify |
@@ -163,6 +166,7 @@ journals, and to see when we last checked it.
 | Page | Why we read it | Cited in | Checked |
 |---|---|---|---|
 | [Migration to new Azure images](https://docs.rockylinux.org/guides/cloud/migration-to-new-azure-images/) | Publisher `resf` | ADR-006, ADR-025 | 2026-11-22 |
+| [Rocky Linux keys](https://rockylinux.org/keys/) · [GPG key info](https://rockylinux.org/resources/gpg-key-info) | Fingerprint of the Rocky 9 release key that dnf imported | [journal 07](journal/2026-11-24-07-phase1-lab-scripts-autoshutdown-test.md) | 2026-11-24 |
 | [Rocky 9 kiwi cloud build file](https://git.resf.org/sig_core/rocky-kiwi-descriptions/raw/branch/r9/cloud/cloud.xml) | What is in the `9-base` image | ADR-025 | 2026-11-22 |
 | [Red Hat Bugzilla 1990786](https://bugzilla.redhat.com/show_bug.cgi?id=1990786) | Same bug on RHEL 9.0: failed VF rename discards `NM_UNMANAGED`; workaround: remove `60-net.rules` | ISS-016, ADR-034, [accelerated-networking-mana](../notes/azure/accelerated-networking-mana.md) | 2026-11-24 |
 | [Red Hat Bugzilla 2144898](https://bugzilla.redhat.com/show_bug.cgi?id=2144898) | cloud-init rewrites the network config on every boot on Azure | ADR-034 | 2026-11-24 |
