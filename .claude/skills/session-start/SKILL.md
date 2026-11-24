@@ -10,7 +10,7 @@ Goal: get both of us back into context in under a minute, then agree on one goal
 ## Steps
 1. Read, in this order (read-only):
    - `docs/status.md` (already imported via CLAUDE.md, but re-read it for freshness)
-   - the most recent file in `docs/journal/` (sort by file name; names start with `YYYY-MM-DD`)
+   - the most recent file in `docs/journal/` (sort by file name; names start with `YYYY-MM-DD-NN`, NN = session number)
    - `docs/issues.md`: only the index table; note rows whose Status is `Open` or `Workaround`
    - `docs/decisions.md`: only the index table; note rows whose Status is `Proposed`
    - the current phase's section in `docs/roadmap.md` (first unticked checkboxes)

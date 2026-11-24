@@ -7,6 +7,11 @@
 secrets/*
 !secrets/README.md
 
+# --- Raw screenshots: may show subscription IDs, public IPs, emails (ADR-033) --
+# Cleaned copies for guides go in docs/images/. The leak check blocks images anywhere else.
+screenshots/*
+!screenshots/README.md
+
 # --- Personal / machine-local Claude Code files -------------------------------
 CLAUDE.local.md
 .claude/settings.local.json

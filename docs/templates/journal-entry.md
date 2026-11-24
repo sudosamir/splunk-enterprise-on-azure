@@ -1,6 +1,9 @@
 <!--
-Journal entry template. File name: docs/journal/YYYY-MM-DD-<topic>.md (one file per working session;
-add -2, -3 if several sessions share a date and topic). The journal is history; docs/status.md is "now".
+Journal entry template. File name: docs/journal/YYYY-MM-DD-NN-phaseN-<topic>.md, one file per working session.
+NN = session number: the highest existing one + 1, never reused (so same-day sessions sort correctly).
+phaseN = the phase the session worked in. Example: 2026-11-23-05-phase1-gw01-build.md.
+The session's screenshots go in screenshots/ under the same name (ADR-033).
+The journal is history; docs/status.md is "now".
 -->
 
 # YYYY-MM-DD: <Topic>

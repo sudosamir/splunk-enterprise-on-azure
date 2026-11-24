@@ -49,6 +49,7 @@ How to work with me: `.claude/rules/mentoring.md` · What never goes in git: `.c
 | `splunk/` | Config as code: `deployment-apps/` (DS), `manager-apps/` (CM), `shcluster-apps/` (Deployer), `install/` |
 | `scripts/` | Lab ops + `check-public-safe.sh` (pre-commit leak check) |
 | `secrets/` | Gitignored; Claude has no access |
+| `screenshots/` | Raw screenshots, gitignored (README only). Cleaned copies for guides go in `docs/images/` (ADR-033) |
 
 ## Current status
 @docs/status.md

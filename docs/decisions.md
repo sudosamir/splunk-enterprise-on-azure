@@ -38,6 +38,7 @@ Source URLs were opened and checked on 2026-11-21 unless marked otherwise.
 | [ADR-030](#adr-030-claude-code-permissions-read-only-lookups-and-official-docs-without-prompts) | Claude Code permissions: read-only lookups and official docs without prompts | 2026-11-22 | Superseded by ADR-031 | 1 |
 | [ADR-031](#adr-031-claude-code-permissions-interpreters-prompt-exact-hosts-where-customers-own-subdomains) | Claude Code permissions: interpreters prompt; exact hosts where customers own subdomains | 2026-11-22 | Accepted | 1 |
 | [ADR-032](#adr-032-tailnet-policy-tagged-subnet-router-least-privilege-grants-auto-approved-routes) | Tailnet policy: tagged subnet router, least-privilege grants, auto-approved routes | 2026-11-23 | Accepted | 1 |
+| [ADR-033](#adr-033-screenshots-raw-ones-stay-local-cleaned-copies-in-docsimages-leak-check-blocks-images-elsewhere) | Screenshots: raw ones stay local, cleaned copies in docs/images, leak check blocks images elsewhere | 2026-11-24 | Accepted | 1 |
 
 ---
 
@@ -1484,3 +1485,64 @@ Web:
 
 ### Related
 - ADRs: ADR-012, ADR-023, ADR-024, ADR-028, ADR-029
+
+---
+
+## ADR-033: Screenshots: raw ones stay local, cleaned copies in docs/images, leak check blocks images elsewhere
+
+- **Date:** 2026-11-24 · **Status:** Accepted · **Phase:** 1
+
+### Context
+- Portal builds use screenshot checkpoints: 45 in the 2026-11-23 session alone. Samir wants to keep them for
+  future guides.
+- Raw screenshots can show the subscription ID, tenant name, public IPs and the login email: everything
+  `security-and-secrets.md` keeps out of git. The repo will be public (ADR-019), and a pushed file stays in history.
+- `check-public-safe.sh` searches text and skipped binary files silently: a screenshot passed with no warning.
+  `git diff` shows an image only as "Binary files differ", which is easy to skim past.
+- `.gitignore` can't re-include a file whose parent directory is excluded (so `dir/*`, not `dir/`);
+  `git add -f` adds ignored files anyway.
+- Claude Code keeps transcripts (images included) in `~/.claude/projects/` for 30 days by default
+  (`cleanupPeriodDays`): the chat is not an archive.
+- The portal drifts (DNS moved under *Network foundation*; preview Create-VM), so guide images usually need
+  retaking. The build log's text tables age better.
+
+### Options considered
+| Question | Option | Pros | Cons |
+|---|---|---|---|
+| Raw screenshots | **1A: gitignored `screenshots/` in the repo** (README tracked) | Next to the build log; Claude can read them for guides | `git add -f` can still stage one (→ 2A) |
+| | 1B: outside the repo | git can never reach them | Separate from the docs; paths handed over per guide |
+| | 1C: don't keep them | No risk; guide images match the current UI | One-off screens lost (empty tailnet, ISS-015 error, ISS-016 serial log) |
+| Leak check | **2A: block images outside `docs/images/`, list the ones inside** | Closes the "can't read pixels" gap in a few lines | One more rule; a real image elsewhere must move first |
+| | 2B: gitignore and diff review | Nothing to change | "Binary files differ" is easy to skim past |
+
+### Decision
+**1A, 2A.**
+- `.gitignore`: `screenshots/*` + `!screenshots/README.md`. One folder per session, named after its journal entry;
+  files named `NN-<topic>-<what>.png` in time order, public-safe words only. The 86 screenshots from 2026-11-20 to
+  2026-11-24 are sorted and renamed this way.
+- New screenshots come from the session transcript: at `/session-end`, `scripts/extract-session-screenshots.sh`
+  saves the images pasted since the last commit into the session's folder (unchanged, never overwrites), and Claude
+  renames them. Kept minimal on purpose (Samir: no overengineering).
+- `check-public-safe.sh`: png, jpg/jpeg, gif, webp, bmp, tif/tiff, heic, avif (any case) outside `docs/images/` are
+  a finding. Inside, they pass and are listed "check by eye". This runs before the binary skip. SVG is text: normal checks.
+- For a guide: pick, crop/blur, copy to `docs/images/<guide>/`, check by eye.
+
+### Consequences
+- Tested 2026-11-24 with fake PNGs: `screenshots/raw.PNG` → finding, exit 1; `docs/images/ok.png` (relative and
+  absolute path) → listed, exit 0. `--all` still clean (62 files).
+- The leak check can't verify a blur: `docs/images/` relies on the by-eye review.
+- Other binary files (PDF, office documents) are still skipped silently. Revisit if we ever need to commit one.
+- `--no-verify` still needs Samir's explicit OK.
+- The first 83 came from the Windows Snipping Tool's auto-save folder. Extraction test, 2026-11-24:
+  - All 44 pasted images of session 05 and all of sessions 02–03 are byte-identical to the originals (same SHA-256).
+  - Session 05's transcript held 3 clipboard-only shots that Windows never saved; they're now 20, 21 and 23 in its folder.
+  - Images wider than 1920 px are untested: the only ones are from session 01, whose transcript isn't in this project.
+
+### Sources (verified 2026-11-24: git pages via docs-verifier, data-usage via web fetch)
+- gitignore (re-include rule, `dir/*`): <https://git-scm.com/docs/gitignore> · `git add -f`: <https://git-scm.com/docs/git-add>
+- Hooks (pre-commit, `core.hooksPath`): <https://git-scm.com/docs/githooks> · `--no-verify`: <https://git-scm.com/docs/git-commit>
+- Binary detection, "Binary files differ": <https://git-scm.com/docs/gitattributes>
+- Claude Code transcripts, 30 days, `cleanupPeriodDays`: <https://code.claude.com/docs/en/data-usage>
+
+### Related
+- ADRs: ADR-019

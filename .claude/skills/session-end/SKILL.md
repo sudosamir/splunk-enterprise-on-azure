@@ -20,24 +20,28 @@ Goal: leave the repo so that the next session (with or without Claude) can resum
    - next steps, blockers, open decisions
    - quota & cost snapshot
    Update "Last updated".
-3. **Write the journal entry** `docs/journal/YYYY-MM-DD-<topic>.md` from `docs/templates/journal-entry.md`,
-   including Samir's answers from step 1.
-4. **ADRs / issues:** for every decision made or problem fixed this session that isn't logged yet, append it using
+3. **Write the journal entry** `docs/journal/YYYY-MM-DD-NN-phaseN-<topic>.md` from `docs/templates/journal-entry.md`,
+   including Samir's answers from step 1. NN = the highest existing session number + 1; phaseN = the phase worked in.
+4. **Screenshots** (ADR-033): save the images Samir pasted this session, then rename them `NN-<topic>-<what>.png`:
+   `scripts/extract-session-screenshots.sh screenshots/<journal file name without .md>/ <transcript>`
+   (transcript: `~/.claude/projects/<project>/<session-id>.jsonl`; the session ID is the folder above `scratchpad` in
+   your scratchpad path). Naming rules: `screenshots/README.md`.
+5. **ADRs / issues:** for every decision made or problem fixed this session that isn't logged yet, append it using
    `docs/templates/adr.md` / `docs/templates/issue.md` with the next sequential ID, and update the index tables.
-5. **Notes:** draft or update lookup cards for topics covered (`docs/templates/note.md`, `Status: Draft`), and
+6. **Notes:** draft or update lookup cards for topics covered (`docs/templates/note.md`, `Status: Draft`), and
    update `notes/README.md`.
-6. **Reading list:** add a row to `docs/reading-list.md` for every official page opened this session, including the
+7. **Reading list:** add a row to `docs/reading-list.md` for every official page opened this session, including the
    session-start "start here" page and pages that were not cited. For pages already listed, update **Checked** and
    **Cited in**.
-7. **Tick checkboxes** in `docs/roadmap.md` and `docs/exam/splk-1003-blueprint-map.md` for what is actually done.
-8. **Cost check:** offer to run
+8. **Tick checkboxes** in `docs/roadmap.md` and `docs/exam/splk-1003-blueprint-map.md` for what is actually done.
+9. **Cost check:** offer to run
    `az vm list -d --subscription "Samir" --query "[?powerState!='VM deallocated'].{name:name, state:powerState}" -o table`.
    If anything is running, remind Samir to deallocate (and offer the command; it needs an explicit OK).
-9. **Leak check:** run `scripts/check-public-safe.sh --all`. Fix any hit before continuing.
-10. **Show the diff** (`git status`, `git diff --stat`, then the relevant parts) and propose a commit message:
+10. **Leak check:** run `scripts/check-public-safe.sh --all`. Fix any hit before continuing.
+11. **Show the diff** (`git status`, `git diff --stat`, then the relevant parts) and propose a commit message:
    `type(scope): summary` (types: `docs`, `chore`, `infra`, `splunk`, `scripts`, `fix`). Example: `docs(phase1): log NSG design and outbound ADR`.
-11. **Commit only after Samir's OK.** Then **ask before** `git push`.
+12. **Commit only after Samir's OK.** Then **ask before** `git push`.
 
 ## Rules
 - Never write secrets, IDs or public IPs (see `.claude/rules/security-and-secrets.md`).
-- If the session was short, steps 3–7 can be minimal, but status.md and the journal are always updated.
+- If the session was short, steps 3–8 can be minimal, but status.md and the journal are always updated.

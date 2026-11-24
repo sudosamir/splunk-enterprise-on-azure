@@ -18,6 +18,9 @@
 #   - the phrase "license key"
 #   - optional local-only terms, one per line, in .public-safe-terms.local (gitignored),
 #     e.g. your employer's name
+#   - image files (png, jpg, gif, webp, ...) outside docs/images/: the text checks can't read pixels, so a
+#     screenshot showing a subscription ID would pass them. Raw screenshots belong in screenshots/ (gitignored);
+#     images in docs/images/ are allowed but listed for a by-eye review (ADR-033). SVG is text: normal checks.
 #
 # This file contains the patterns themselves, so it is excluded from scanning.
 set -euo pipefail
@@ -68,11 +71,25 @@ is_public_ipv4() {
 }
 
 findings=0
-report() { echo "  $1:$2: $3"; findings=$((findings + 1)); }
+images_ok=()
+report() {   # report FILE LINE MESSAGE (LINE may be empty for whole-file findings)
+  if [[ -n "$2" ]]; then echo "  $1:$2: $3"; else echo "  $1: $3"; fi
+  findings=$((findings + 1))
+}
 
 for f in "${files[@]}"; do
   [[ -f "$f" ]] || continue
   case "$f" in */"$self_rel"|"$self_rel") continue ;; esac
+  # images: checked by path, before the binary skip below (ADR-033)
+  rel="${f#"$repo_root"/}"
+  if [[ "${f,,}" =~ \.(png|jpe?g|gif|webp|bmp|tiff?|heic|avif)$ ]]; then
+    if [[ "$rel" == docs/images/* ]]; then
+      images_ok+=("$rel")
+    else
+      report "$rel" "" "image outside docs/images/ (can't be scanned; raw screenshots belong in screenshots/)"
+    fi
+    continue
+  fi
   # skip binary files
   if ! grep -Iq . "$f" 2>/dev/null; then continue; fi
 
@@ -103,6 +120,11 @@ for f in "${files[@]}"; do
     done < "$terms_file"
   fi
 done
+
+if (( ${#images_ok[@]} > 0 )); then
+  echo "check-public-safe: ${#images_ok[@]} image(s) in docs/images/ not scanned. Check each by eye (blurred? cropped?):"
+  printf '  %s\n' "${images_ok[@]}"
+fi
 
 if (( findings > 0 )); then
   echo "check-public-safe: $findings finding(s). Fix or redact before committing." >&2

@@ -16,6 +16,8 @@ This repo is private now and **will be made public**. Anything tracked must be s
   Avoid tailnet 100.x addresses; use MagicDNS names.
 - The name of Samir's employer: refer to it only as **"work"**. No internal details about work systems.
 - Personal data beyond the professional summary in `docs/project-brief.md`.
+- Raw screenshots (they can show any of the above). They live in gitignored `screenshots/`; only cropped or blurred
+  copies, checked by eye, go to `docs/images/` (ADR-033).
 
 When pasting command output into docs, **redact first** (`<subscription-id>`, `<public-ip>`, `<redacted>`).
 In config examples use placeholders: `pass4SymmKey = <pass4SymmKey>`, `$SPLUNK_ADMIN_PW`.
@@ -33,6 +35,8 @@ In config examples use placeholders: `pass4SymmKey = <pass4SymmKey>`, `$SPLUNK_A
   - private-key headers
   - Tailscale keys
   - local-only terms in `.public-safe-terms.local`
+  - image files outside `docs/images/`: the text checks can't read pixels, and other binary files are skipped
+    silently. Images in `docs/images/` pass but are listed for review (ADR-033).
 - A hit blocks the commit. Fix the content; don't bypass it with `--no-verify` without Samir's explicit OK.
 
 ## Claude Code permissions model (`.claude/settings.json`)

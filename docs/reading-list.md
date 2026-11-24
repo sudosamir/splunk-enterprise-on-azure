@@ -164,7 +164,9 @@ journals, and to see when we last checked it.
 | [Skills](https://code.claude.com/docs/en/skills) | Session skills | ADR-020 | 2026-11-21 |
 | [Subagents](https://code.claude.com/docs/en/sub-agents) | `docs-verifier` | ADR-020 | 2026-11-21 |
 | [Permissions](https://code.claude.com/docs/en/permissions) | Allow/ask/deny rules | ADR-020, ADR-030, ADR-031, ISS-008, ISS-009 | 2026-11-22 |
-| [Settings](https://code.claude.com/docs/en/settings) | Precedence, workspace trust | ADR-030 | 2026-11-22 |
+| [Settings](https://code.claude.com/docs/en/settings) | Precedence, workspace trust | ADR-030 | 2026-11-24 |
+| [Settings reference](https://code.claude.com/docs/en/settings-reference) | `cleanupPeriodDays` (page only partly read) | not cited | 2026-11-24 |
+| [Data usage](https://code.claude.com/docs/en/data-usage) | Local transcripts kept 30 days (`cleanupPeriodDays`), images included; retention at Anthropic | ADR-033 | 2026-11-24 |
 | [Sandboxing](https://code.claude.com/docs/en/sandboxing) | The only hard boundary (Phase 6) | ADR-030, ISS-008 | 2026-11-22 |
 | [Security](https://code.claude.com/docs/en/security) | Untrusted content | ADR-030 | 2026-11-22 |
 
@@ -172,6 +174,12 @@ journals, and to see when we last checked it.
 | Page | Why we read it | Cited in | Checked |
 |---|---|---|---|
 | [git CLI conventions (gitcli)](https://git-scm.com/docs/gitcli) | Abbreviated long options | ISS-009 | to verify |
+| [gitignore](https://git-scm.com/docs/gitignore) | `dir/*` + `!` exception; can't re-include inside an excluded dir | ADR-033 | 2026-11-24 |
+| [git add](https://git-scm.com/docs/git-add) | `-f` adds ignored files | ADR-033 | 2026-11-24 |
+| [githooks](https://git-scm.com/docs/githooks) | pre-commit aborts the commit on non-zero exit; `core.hooksPath` | ADR-033 | 2026-11-24 |
+| [git commit](https://git-scm.com/docs/git-commit) | `--no-verify` skips pre-commit and commit-msg hooks | ADR-033 | 2026-11-24 |
+| [git config](https://git-scm.com/docs/git-config) | `core.hooksPath` may be relative | not cited | 2026-11-24 |
+| [gitattributes](https://git-scm.com/docs/gitattributes) | Binary detection, "Binary files differ" | ADR-033 | 2026-11-24 |
 | [JMESPath built-in functions](https://jmespath.org/specification.html#built-in-functions) | No `to_lower()` | ISS-013 | to verify |
 | [ripgrep guide](https://github.com/BurntSushi/ripgrep/blob/master/GUIDE.md) | `--pre` runs programs | ADR-031 | to verify |
 | [GNU sed manual](https://www.gnu.org/software/sed/manual/sed.html) | `e` command runs programs | ADR-031 | to verify |
