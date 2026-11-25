@@ -46,6 +46,8 @@ command yourself" exercises; Checks are for concepts only.
    ([runbook](runbooks/lab-start-stop.md)).
 4. Samir: preview both diagrams (not seen rendered yet) and the scaffold before the repo goes public (Phase 6 checkbox).
 5. Later:
+   - Skipped for now (Samir, 2026-11-26): notes `private-dns` and `run-command` (planned in `notes/README.md`, never
+     written); re-check of build log entries 1–2 and the image, disk and security settings in entry 6
    - ISS-002: find the az CLI way to list inherited policy assignments (optional)
    - Tailscale: repo policy file vs console; why `gw-01`'s SSH replies pass without a grant from the tag (skipped)
    - install `shellcheck`? The scripts were not linted
