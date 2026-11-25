@@ -7,7 +7,7 @@ Blueprint section numbers refer to [`exam/splk-1003-blueprint-map.md`](exam/splk
 | Phase | Name | Status |
 |---|---|---|
 | 0 | Repo & memory system | Done |
-| 1 | Azure foundations | In progress |
+| 1 | Azure foundations | Done (note and diagram review open: Phase 6) |
 | 2 | Standalone Splunk | Not started |
 | 3 | Distributed, non-clustered | Not started |
 | 4 | Indexer cluster | Not started |
@@ -51,11 +51,11 @@ Blueprint section numbers refer to [`exam/splk-1003-blueprint-map.md`](exam/splk
 - [x] Tailnet policy applied from [`infra/tailscale/policy.hujson`](../infra/tailscale/policy.hujson); save-time tests pass (ADR-032)
 - [x] Tailscale subnet router on `gw-01` advertising 10.10.0.0/16 + 168.63.129.16/32; routes approved; laptop joined
 - [x] Decide SNAT behavior of the subnet router: keep SNAT on, revisit in Phase 3 (ADR-028)
-- [ ] Auto-shutdown on `gw-01`; first trigger verified as `PowerState/deallocated` (ADR-027) (set 01:00 UTC+4 on
-      2026-11-24; two short-lead tests did not fire: ISS-017)
+- [x] Auto-shutdown on `gw-01`; first trigger verified as `PowerState/deallocated` (ADR-027) (2026-11-25, 01:02 UTC+4:
+      ISS-017)
 - [x] SSH to `gw-01` over the tailnet, key auth only
-- [ ] `scripts/` lab start/stop/status by tag, always `--subscription "Samir"` (no CLI cost output yet: ISS-014)
-      (all three written 2026-11-24, ADR-035; open: first real `lab-start` and `lab-stop` runs)
+- [x] `scripts/` lab start/stop/status by tag, always `--subscription "Samir"` (no CLI cost output yet: ISS-014)
+      (written 2026-11-24, ADR-035; first real `lab-start` 2026-11-25 and `lab-stop` 2026-11-26)
 - [x] Every setting logged in [`infra/azure/portal-build-log.md`](../infra/azure/portal-build-log.md); notes for VNet/NSG/Tailscale
       (re-checked and written 2026-11-24; the notes are still Draft)
 
@@ -167,6 +167,7 @@ Blueprint section numbers refer to [`exam/splk-1003-blueprint-map.md`](exam/splk
   auto-allowing interpreters (`python3`, `awk`, `sed`) reasonable.
 - [ ] Terraform rebuild of the whole lab (`infra/terraform/`)
 - [ ] Choose an open-source LICENSE for the repo; final public-safe sweep (`scripts/check-public-safe.sh --all`)
+- [ ] Samir reviews the Draft notes and the diagrams (moved from Phase 1, 2026-11-26)
 - [ ] Final portfolio README; make the repo public (`gh repo edit`, explicit OK)
 
 **Blueprint:** review of all sections.

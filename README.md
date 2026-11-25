@@ -8,7 +8,7 @@ The goal is to learn Splunk platform administration properly (and pass SPLK-1003
 [Splunk Validated Architectures](https://help.splunk.com/en/data-management/splunk-validated-architectures) and
 official documentation, sized for a lab.
 
-> Status: **Phase 1: Azure foundations** (network and NSGs built; `gw-01` next). See [`docs/status.md`](docs/status.md).
+> Status: **Phase 1 (Azure foundations) done**; Phase 2 (standalone Splunk) is next. See [`docs/status.md`](docs/status.md).
 
 ## Architecture (target)
 | Tier | Nodes | Role | Size |
@@ -32,8 +32,8 @@ official documentation, sized for a lab.
 ## Phases
 | # | Phase | Status |
 |---|---|---|
-| 0 | Repo & documentation system | In progress |
-| 1 | Azure foundations (network, NSGs, Tailscale gateway, cost controls) | Not started |
+| 0 | Repo & documentation system | Done |
+| 1 | Azure foundations (network, NSGs, Tailscale gateway, cost controls) | Done |
 | 2 | Standalone Splunk (install, config layering, indexes, licensing, users, inputs, parsing) | Not started |
 | 3 | Distributed, non-clustered (distributed search, LM, MC, deployment server, heavy forwarder) | Not started |
 | 4 | Indexer cluster | Not started |

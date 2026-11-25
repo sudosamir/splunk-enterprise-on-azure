@@ -32,7 +32,7 @@ Planned order:
    accepted at Create), size **D2s_v6** (ADR-026), NIC/static IP 10.10.5.10, NIC NSG None, public IP `pip-gw-01`
    (ADR-023), tags~~ built, see entry 6
 7. ~~`gw-01` follow-up: guest fix (ISS-016, ADR-034), Tailscale bootstrap, Auto-shutdown (ADR-027)~~ done, see entry 7.
-   Open: the Auto-shutdown first-trigger test (ISS-017)
+   Auto-shutdown first trigger verified 2026-11-25 (ISS-017)
 8. NAT gateway `ng-splunklab-gwc` + `pip-ng-splunklab-gwc` on the Splunk subnets (ADR-023): just before the first
    Splunk VM (Phase 2), because it bills 24/7 from creation
 
@@ -315,8 +315,8 @@ schedule and its tags (7). Not re-checked: entries 1–2, and the VM's image, di
     `ssh gw-01` works (host key fingerprint checked).
   - `az resource show ... --resource-type Microsoft.DevTestLab/schedules -n shutdown-computevm-gw-01` →
     `time: 0100`, `status: Enabled`, notification `Enabled`.
-  - TODO (phase 1): the first trigger isn't verified (ISS-017). Two short-lead tests on 2026-11-24 (17:45 saved at 17:43;
-    19:24 set at 19:04) did not fire. Back to `0100`; the 01:00 run on 2026-11-25 is the test.
+  - First trigger verified 2026-11-25: email 00:31, deallocated 01:02 UTC+4, graceful (ISS-017). Two short-lead tests on
+    2026-11-24 (17:45 saved at 17:43; 19:24 set at 19:04) did not fire.
   - Schedule tags: the blade has no tags field, so the ADR-022 tags (`role=gateway`) were added 2026-11-24 with
     `az tag update --operation Merge` (keeps the policy's `created-on`).
   - Change only the time: `az resource update ... --set properties.dailyRecurrence.time=HHMM` (local time of the

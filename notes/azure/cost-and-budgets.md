@@ -24,7 +24,7 @@ Stop vs deallocate (ADR-027):
 |---|---|---|
 | `az vm deallocate`, portal *Stop* button | Stopped (deallocated) | **No** |
 | `az vm stop`, `shutdown` inside the OS | Stopped (allocated) | **Yes** |
-| Per-VM Auto-shutdown | Docs only say "shut down" | TODO (phase 1): test on `gw-01` |
+| Per-VM Auto-shutdown | Stopped (deallocated): seen on `gw-01`, 2026-11-25 (ISS-017); docs only say "shut down" | **No** |
 
 Disks and public IPs bill in every state, and every state counts toward the vCPU quota. Our routine:
 `scripts/lab-stop.sh` (deallocate by tag), with Auto-shutdown as the safety net.
@@ -80,4 +80,4 @@ curl -sG https://prices.azure.com/api/retail/prices \
 - [`outbound-and-private-subnets.md`](outbound-and-private-subnets.md), [`docs/azure-environment.md`](../../docs/azure-environment.md),
   [build log entry 1](../../infra/azure/portal-build-log.md)
 - [`vm-images-and-sizes.md`](vm-images-and-sizes.md)
-- ADR-004, ADR-023, ADR-027 · ISS-004, ISS-014 · SPLK-1003: none (Azure foundations)
+- ADR-004, ADR-023, ADR-027 · ISS-004, ISS-014, ISS-017 · SPLK-1003: none (Azure foundations)

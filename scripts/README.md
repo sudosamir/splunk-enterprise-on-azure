@@ -4,8 +4,8 @@
 |---|---|---|---|
 | [`check-public-safe.sh`](check-public-safe.sh) | Leak check: GUIDs, public IPv4, secret assignments, private keys, Tailscale keys, local-only terms. Run by `.githooks/pre-commit` and `/session-end` | No | Done |
 | [`lab-status.sh`](lab-status.sh) | List lab VMs (by tag `project=splunk-lab`) with power state; quota usage; warn about VMs that aren't deallocated or lack the tag | No | Done |
-| [`lab-start.sh`](lab-start.sh) | Start lab VMs by tag (optionally by `role`), gateway first; then check agent, SSH and ADR-034 | **Yes**: costs money | Checks run on `gw-01` (2026-11-24). TODO (phase 1): first real start |
-| [`lab-stop.sh`](lab-stop.sh) | **Deallocate** lab VMs by tag, gateway last; verify nothing is left running | **Yes** | Written. TODO (phase 1): first real run |
+| [`lab-start.sh`](lab-start.sh) | Start lab VMs by tag (optionally by `role`), gateway first; then check agent, SSH and ADR-034 | **Yes**: costs money | Done (first real start of `gw-01`: 2026-11-25) |
+| [`lab-stop.sh`](lab-stop.sh) | **Deallocate** lab VMs by tag, gateway last; verify nothing is left running | **Yes** | Done for `gw-01` (first real run: 2026-11-26) |
 
 ## Conventions
 - Bash, `set -euo pipefail`, always `--subscription "Samir"`, select by tag, print the plan before acting.

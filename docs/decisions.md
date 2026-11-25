@@ -646,7 +646,7 @@ But sizing is driven by ingest volume and search concurrency, and the lab ingest
 - **Risk: B-series v1 is End of Life** (retiring 2028-11-15). Since July 2026 capacity restrictions apply:
   *"New subscriptions can't deploy the affected VM series"*, and existing subscriptions get no additional quota. The
   policy allows only v1 B sizes.
-  - **TODO (phase 1):** test deployability with `gw-01`.
+  - Test deployability: done 2026-11-22, not deployable (ISS-012), so this ADR was superseded by ADR-026.
   - **Fallback:** D2s_v3 for `mgmt-01/02`, `hf-01` and `gw-01` (DSv3 family: 8 of 10). The Phase 5 total stays ≈ 20 of 33 regional vCPUs,
     but costs more (D2s_v3 is non-burstable, and `gw-01` would get 8 GiB).
 - Watch search concurrency in the MC (≈ 1 core per concurrent search). A 2-vCPU search head runs very few concurrent searches.
@@ -857,7 +857,7 @@ private DNS zones have no abbreviation (use the DNS domain name).
 - Subnets stay private (default). Attach the NAT gateway before the first VM in a subnet. Changing a subnet's
   private setting only reaches existing VMs after deallocation.
 - `gw-01` remains the single point of failure for **access** (ADR-012), but not for Splunk outbound.
-- TODO (phase 1): choose the NAT gateway SKU (Standard vs StandardV2: StandardV2 needs StandardV2 public IPs, no
+- TODO (phase 2): choose the NAT gateway SKU (Standard vs StandardV2: StandardV2 needs StandardV2 public IPs, no
   in-place upgrade); verify regional support before creating it.
 - Terraform (Phase 6): set `defaultOutboundAccess` explicitly ([ADR-010](#adr-010-infrastructure-method-portal-first-then-terraform)).
 
@@ -1171,6 +1171,8 @@ Free; needs Samir's and the admin's OK, as for the regional raise ([ADR-004](#ad
   `az vm get-instance-view -g rg-splunklab-gwc -n gw-01 --subscription "Samir" --query "instanceView.statuses[?starts_with(code,'PowerState/')].code" -o tsv`
   must print `PowerState/deallocated`. If it only stops, log an issue and replace the safety net
   (candidate: Azure "Scheduled actions for VMs", not yet verified).
+  **Passed 2026-11-25** (01:02 UTC+4, graceful; [ISS-017](issues.md#iss-017-auto-shutdown-did-not-fire-on-short-lead-tests)).
+- `lab-stop.sh`: first real run 2026-11-26, 46 seconds, 0 lab VMs left running.
 - Later phases: the script owns the shutdown order (Phase 4: indexer cluster maintenance mode before peers stop;
   Phase 5: the SHC). Auto-shutdown stays a last resort, not the routine.
 - Companion scripts `lab-start.sh` and `lab-status.sh` (roadmap Phase 1).
@@ -1635,7 +1637,8 @@ Alternatives to the mask itself were rejected in ISS-016:
 ### Consequences
 - The gateway starts first and must pass before the others start. `lab-stop.sh` deallocates it last.
 - TODO (phase 2): add an `~/.ssh/config` `Host` entry for each Splunk VM.
-- Checks on `gw-01` passed on 2026-11-24 (already running). TODO (phase 1): first real start.
+- Checks on `gw-01` passed on 2026-11-24 (already running). First real start 2026-11-25 (after Auto-shutdown had
+  deallocated it): all three checks passed in 88 seconds.
 
 ### Sources
 - None: our own design, no docs page opened for it. Background: ISS-016.

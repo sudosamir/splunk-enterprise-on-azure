@@ -105,8 +105,9 @@ see ISS-002 for the CLI flag that didn't work).
 
 ## Auto-shutdown
 - The per-VM **auto-shutdown** schedule exists (default time zone UTC; set it to local time).
-- The doc doesn't state whether it **deallocates**.
-- **TODO (phase 1):** test it and check the power state afterwards. Otherwise rely on `scripts/lab-stop.sh`.
+- The doc doesn't state whether it **deallocates**. **In our lab it does** (`gw-01`, 2026-11-25, about 2 minutes after the
+  set time, after a graceful guest shutdown: ISS-017).
+- It stays the safety net; the routine is `scripts/lab-stop.sh` (ADR-027).
 - Source: <https://learn.microsoft.com/en-us/azure/virtual-machines/auto-shutdown-vm>
 
 ## Clean slate (2026-11-21)

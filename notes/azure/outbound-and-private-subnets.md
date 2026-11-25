@@ -46,7 +46,7 @@ az network vnet subnet list -g rg-splunklab-gwc --vnet-name vnet-splunklab-gwc -
 ## Verify / troubleshoot
 ```bash
 # on a VM: which public IP do I leave from? (gw-01's own IP vs the NAT gateway's IP)
-curl -s https://ifconfig.me    # TODO (phase 1): confirm on gw-01 once it exists
+curl -4 -s https://ifconfig.me    # gw-01, 2026-11-25: matches pip-gw-01
 ```
 - No internet on a VM? Check: is the subnet private, is a NAT gateway attached, or does the NIC have a public IP?
   Does the NSG allow outbound? Does a UDR override the route?

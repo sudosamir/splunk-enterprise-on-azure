@@ -21,7 +21,7 @@ Problems we hit, why they happened, how we fixed them, and what to remember. New
 | [ISS-014](#iss-014-az-consumption-usage-list-returns-no-cost-data) | 2026-11-22 | 1 | az CLI (Cost Management) | `az consumption usage list` returns no cost data | Workaround |
 | [ISS-015](#iss-015-tailnet-policy-save-rejected-test-placeholder-kept-its-angle-brackets) | 2026-11-23 | 1 | Tailscale (policy file) | Policy save rejected: test placeholder kept its angle brackets | Resolved |
 | [ISS-016](#iss-016-gw-01-vm-agent-unresponsive-after-the-private-ip-change-mana-vf-eth1-got-an-ip) | 2026-11-23 | 1 | Azure VM / MANA / guest networking | `gw-01` agent unresponsive after the private-IP change; MANA VF `eth1` got an IP | Resolved |
-| [ISS-017](#iss-017-auto-shutdown-did-not-fire-on-short-lead-tests) | 2026-11-24 | 1 | Azure Auto-shutdown schedule | Auto-shutdown did not fire on short-lead tests | Open |
+| [ISS-017](#iss-017-auto-shutdown-did-not-fire-on-short-lead-tests) | 2026-11-24 | 1 | Azure Auto-shutdown schedule | Auto-shutdown did not fire on short-lead tests | Resolved |
 
 > Dates: these seven came up during the 2026-11-20/21 planning sessions; exact day per issue was not recorded.
 
@@ -81,7 +81,7 @@ All assignments affecting the subscription were listed (recorded in [`azure-envi
 
 ### Lesson
 Verify flags against the installed version with `az <group> <command> --help` before trusting examples.
-TODO (phase 1): find the az CLI way to list inherited assignments (e.g. via `--scope` on the subscription)
+TODO (phase 2): find the az CLI way to list inherited assignments (e.g. via `--scope` on the subscription)
 and record it in a note.
 
 ---
@@ -495,8 +495,8 @@ empty. The raw API response was not inspected.
 # "Is anything billing right now?": check the inventory, which has no lag (laptop, WSL, read-only)
 az resource list --subscription "Samir" -o table
 ```
-TODO (phase 1): when writing `scripts/lab-status.sh`, either test the Cost Management Query API (`az rest` POST to
-`Microsoft.CostManagement/query`; a new command, so Samir's OK first) or leave costs out and print the portal path.
+`scripts/lab-status.sh` (2026-11-24) leaves costs out; use the portal path above. The Cost Management Query API
+(`az rest` POST to `Microsoft.CostManagement/query`) was not tested.
 
 ### Verification
 Portal Cost analysis, 2026-11-22: €13.18 month-to-date, all from two pre-lab resource groups deleted on 2026-11-21;
@@ -756,7 +756,7 @@ Steps:
 - **Date:** 2026-11-24
 - **Phase:** 1
 - **Component:** Azure Auto-shutdown (`Microsoft.DevTestLab/schedules`)
-- **Status:** Open
+- **Status:** Resolved (the 01:00 setting works; why the short-lead tests failed is not proven)
 
 ### Symptom
 ```
@@ -771,28 +771,36 @@ arrive late).
 UTC+4, email 30 minutes before, target `gw-01`. Laptop WSL, az CLI. Auto-shutdown was never seen to fire before.
 
 ### Root cause
-Unknown. Checked or considered:
+Not proven for the short-lead tests. Checked or considered:
 - Ruled out: wrong time, time zone, status or target (read back after the change).
 - Documented rule, doesn't fit: a change within 30 minutes before the **previously** scheduled time takes effect the next
   day. The previous time was 01:00, the edits were at 17:42 and 19:04.
-- Hypothesis, not documented: with a 30-minute notification, a run closer than 30 minutes is skipped.
-- Possible: a trigger delay (the docs state none).
-- Unexplained: one schedule write failed with `BadRequest` at 19:03:54. Session 07's own write (one) succeeded at 19:04.
-  It may have been a manual attempt; not confirmed.
+- **Best guess, not documented:** with a 30-minute notification, a run closer than 30 minutes is skipped. Both tests had a
+  shorter lead (2 and 20 minutes); the run that worked had more than 5 hours.
+- Less likely: a trigger delay. The real run started 2 minutes late; test 2 had not fired after 11.
+- Unexplained: one schedule write failed with `BadRequest` at 19:03:54. Session 07's own write succeeded at 19:04. It may
+  have been a manual attempt; not confirmed. The activity log also shows a successful write at 19:10, not explained.
 
 ### Fix
-None yet. The time was set back to `0100` with `az resource update ... --set properties.dailyRecurrence.time=0100`
-(19:38), and `gw-01` was left running so that the 01:00 run tests the setting we keep.
+The time was set back to `0100` with `az resource update ... --set properties.dailyRecurrence.time=0100` (19:38), and
+`gw-01` was left running so that the 01:00 run tested the setting we keep. No other change was needed.
 
 ### Verification
-TODO (phase 1): after 01:00 on 2026-11-25, `scripts/lab-status.sh`:
-- `VM deallocated` (and nobody stopped it by hand): Auto-shutdown works, ADR-027 passes.
-- `VM stopped` or `VM running`: ADR-027 fails; choose another safety net.
+2026-11-25, all times UTC+4:
+- 00:31: the notification email arrived (screenshot from Samir).
+- 01:01:53: `virtualMachines/deallocate/action` started; 01:02:07 succeeded. The caller is an **app** ("Azure Lab
+  Services"), not a user, so nobody stopped it by hand. That this app runs the DevTest Labs schedules is inferred.
+- 11:39: `scripts/lab-status.sh` shows `VM deallocated`; instance view `PowerState/deallocated`. **ADR-027 passes.**
+- **Graceful:** the guest journal shows `hv_utils: Shutdown request received - graceful shutdown initiated`, systemd
+  stopping every service within 2 seconds, and a clean XFS mount at the next boot.
 
 ### Lesson
 - Test a schedule with a lead longer than its notification time: the email is visible evidence that the scheduler picked
   up the change.
-- `PowerState/deallocated` is the only pass. The docs don't say whether Auto-shutdown deallocates.
+- `PowerState/deallocated` is the only pass: the docs don't say whether Auto-shutdown deallocates. In our lab it does.
+- The activity log's caller type (`claims.idtyp`: `app` or `user`) shows whether a schedule or a person stopped a VM.
+- TODO (phase 2): `gw-01` needed 2 seconds to stop; an indexer needs longer. Check how long Azure waits for the guest
+  before it cuts the power, against splunkd's stop timeout.
 
 ### Sources
 - DevTest Labs auto-shutdown (30-minute rule): <https://learn.microsoft.com/en-us/azure/devtest-labs/devtest-lab-auto-shutdown> (verified 2026-11-24)
