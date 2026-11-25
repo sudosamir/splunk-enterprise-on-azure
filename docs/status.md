@@ -5,8 +5,8 @@
 
 ## Where we are
 - **Phases 0 and 1 done. Next: Phase 2, standalone Splunk** (not started; planning is docs only).
-  - Phase 1: every box ticked, every "done when" criterion holds. The review of the 9 Draft notes and 2 diagrams moved to
-    Phase 6 (due before the repo goes public).
+  - Phase 1: every box ticked, every "done when" criterion holds, all 9 notes reviewed by Samir (2026-11-26). The preview
+    of the 2 diagrams and the scaffold moved to Phase 6 (due before the repo goes public).
 - Roadmap: [`docs/roadmap.md`](roadmap.md) · Decisions: [`docs/decisions.md`](decisions.md) · Issues: [`docs/issues.md`](issues.md)
 - Build log: [`infra/azure/portal-build-log.md`](../infra/azure/portal-build-log.md) (entries 1–7 done; planned: 8 NAT gateway)
 
@@ -44,8 +44,7 @@ command yourself" exercises; Checks are for concepts only.
    Write the runbook `add-a-vm.md` while building that VM.
 3. Any session that starts a VM ends with `scripts/lab-stop.sh` in the same run
    ([runbook](runbooks/lab-start-stop.md)).
-4. Samir: preview both diagrams (not seen rendered yet), review the Draft notes (9) and the scaffold before the repo
-   goes public (Phase 6 checkbox).
+4. Samir: preview both diagrams (not seen rendered yet) and the scaffold before the repo goes public (Phase 6 checkbox).
 5. Later:
    - ISS-002: find the az CLI way to list inherited policy assignments (optional)
    - Tailscale: repo policy file vs console; why `gw-01`'s SSH replies pass without a grant from the tag (skipped)

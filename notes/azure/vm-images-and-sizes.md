@@ -1,6 +1,6 @@
 # VM images and sizes
 
-> Verified on: Azure (Germany West Central) / Rocky Linux 9, 2026-11-22 · Status: Draft
+> Verified on: Azure (Germany West Central) / Rocky Linux 9, 2026-11-22 · Status: Reviewed
 
 ## What it is
 - A Marketplace image is addressed by a **URN** `publisher:offer:sku:version`. `latest` resolves at deploy time.

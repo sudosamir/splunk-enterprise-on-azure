@@ -7,7 +7,7 @@ Blueprint section numbers refer to [`exam/splk-1003-blueprint-map.md`](exam/splk
 | Phase | Name | Status |
 |---|---|---|
 | 0 | Repo & memory system | Done |
-| 1 | Azure foundations | Done (note and diagram review open: Phase 6) |
+| 1 | Azure foundations | Done (diagram preview open: Phase 6) |
 | 2 | Standalone Splunk | Not started |
 | 3 | Distributed, non-clustered | Not started |
 | 4 | Indexer cluster | Not started |
@@ -57,7 +57,7 @@ Blueprint section numbers refer to [`exam/splk-1003-blueprint-map.md`](exam/splk
 - [x] `scripts/` lab start/stop/status by tag, always `--subscription "Samir"` (no CLI cost output yet: ISS-014)
       (written 2026-11-24, ADR-035; first real `lab-start` 2026-11-25 and `lab-stop` 2026-11-26)
 - [x] Every setting logged in [`infra/azure/portal-build-log.md`](../infra/azure/portal-build-log.md); notes for VNet/NSG/Tailscale
-      (re-checked and written 2026-11-24; the notes are still Draft)
+      (re-checked and written 2026-11-24; all 9 notes reviewed by Samir 2026-11-26)
 
 **Blueprint:** none (Azure foundations).
 **Done when:**
@@ -167,7 +167,8 @@ Blueprint section numbers refer to [`exam/splk-1003-blueprint-map.md`](exam/splk
   auto-allowing interpreters (`python3`, `awk`, `sed`) reasonable.
 - [ ] Terraform rebuild of the whole lab (`infra/terraform/`)
 - [ ] Choose an open-source LICENSE for the repo; final public-safe sweep (`scripts/check-public-safe.sh --all`)
-- [ ] Samir reviews the Draft notes and the diagrams (moved from Phase 1, 2026-11-26)
+- [ ] Samir previews the two diagrams (`network.md`, `topology.md`) and the scaffold (moved from Phase 1, 2026-11-26; the
+      9 notes are reviewed)
 - [ ] Final portfolio README; make the repo public (`gh repo edit`, explicit OK)
 
 **Blueprint:** review of all sections.

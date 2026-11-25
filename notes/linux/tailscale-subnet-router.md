@@ -1,6 +1,6 @@
 # Tailscale subnet router on Rocky Linux 9 (`gw-01`)
 
-> Verified on: Rocky Linux 9, Tailscale 1.104.7, 2026-11-24 · Status: Draft
+> Verified on: Rocky Linux 9, Tailscale 1.104.7, 2026-11-24 · Status: Reviewed
 
 ## What it is
 A tailnet device that advertises routes to a network behind it, so devices **without** Tailscale stay reachable.

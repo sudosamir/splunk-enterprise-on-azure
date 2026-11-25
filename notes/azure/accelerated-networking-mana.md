@@ -1,6 +1,6 @@
 # Accelerated networking (MANA) on Rocky Linux 9
 
-> Verified on: Rocky Linux 9.9 (`resf` 9-base 9.9.20261112) / Azure D2s_v6, 2026-11-24 · Status: Draft
+> Verified on: Rocky Linux 9.9 (`resf` 9-base 9.9.20261112) / Azure D2s_v6, 2026-11-24 · Status: Reviewed
 
 ## What it is
 - Accelerated networking gives the VM **two NICs with the same MAC**:

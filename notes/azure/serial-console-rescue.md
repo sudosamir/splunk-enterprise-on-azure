@@ -1,6 +1,6 @@
 # Serial Console rescue: root shell without the agent, SSH or a password
 
-> Verified on: Rocky Linux 9.9 Gen2, Trusted launch (Secure Boot on) / Azure portal, 2026-11-24 · Status: Draft
+> Verified on: Rocky Linux 9.9 Gen2, Trusted launch (Secure Boot on) / Azure portal, 2026-11-24 · Status: Reviewed
 
 ## What it is
 - The **Serial Console** is the VM's virtual serial port (`ttyS0`), reached through the Azure host, not the network.

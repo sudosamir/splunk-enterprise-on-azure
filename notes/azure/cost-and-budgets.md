@@ -1,6 +1,6 @@
 # Cost and budgets
 
-> Verified on: Azure (Germany West Central), 2026-11-23 · Status: Draft
+> Verified on: Azure (Germany West Central), 2026-11-23 · Status: Reviewed
 
 ## What it is
 - What keeps billing in Azure, and how a Cost Management **budget** warns you when spend runs away.

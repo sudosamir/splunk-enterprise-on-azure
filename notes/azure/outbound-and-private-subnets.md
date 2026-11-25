@@ -1,6 +1,6 @@
 # Outbound access and private subnets
 
-> Verified on: Azure (Germany West Central), 2026-11-21 · Status: Draft
+> Verified on: Azure (Germany West Central), 2026-11-21 · Status: Reviewed
 
 ## What it is
 - **In** (you → VM: SSH, Splunk Web) and **out** (VM → internet: `dnf`, downloads, Tailscale) are separate problems.

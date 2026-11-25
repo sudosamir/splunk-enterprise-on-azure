@@ -1,6 +1,6 @@
 # Azure VNets, subnets and routes
 
-> Verified on: Azure (Germany West Central), 2026-11-24 · Status: Draft
+> Verified on: Azure (Germany West Central), 2026-11-24 · Status: Reviewed
 
 ## What it is
 - **VNet:** a private network in one region with its own address space (ours: `vnet-splunklab-gwc`, 10.10.0.0/16).

@@ -1,6 +1,6 @@
 # Tailscale tailnet policy (tags, grants, auto-approvers, tests)
 
-> Verified on: Tailscale admin console (Personal plan), 2026-11-23; `gw-01` joined and tested 2026-11-24 (Tailscale 1.104.7) · Status: Draft
+> Verified on: Tailscale admin console (Personal plan), 2026-11-23; `gw-01` joined and tested 2026-11-24 (Tailscale 1.104.7) · Status: Reviewed
 
 ## What it is
 - The **tailnet policy file** (HuJSON) decides who may tag devices, who may reach what, and which routes are approved

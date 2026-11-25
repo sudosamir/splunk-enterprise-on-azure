@@ -13,18 +13,18 @@ Status: **Draft** (not yet reviewed) · **Reviewed** (Samir confirmed).
 ## Azure (`notes/azure/`)
 | Topic | File | Status | Last verified |
 |---|---|---|---|
-| Outbound access and private subnets | [`azure/outbound-and-private-subnets.md`](azure/outbound-and-private-subnets.md) | Draft | 2026-11-21 |
-| Cost and budgets | [`azure/cost-and-budgets.md`](azure/cost-and-budgets.md) | Draft | 2026-11-23 |
-| Network security groups (NSGs) | [`azure/nsg.md`](azure/nsg.md) | Draft | 2026-11-21 |
-| VM images and sizes | [`azure/vm-images-and-sizes.md`](azure/vm-images-and-sizes.md) | Draft | 2026-11-22 |
-| Accelerated networking (MANA) on Rocky 9: VF must stay unmanaged, `60-net.rules` mask | [`azure/accelerated-networking-mana.md`](azure/accelerated-networking-mana.md) | Draft | 2026-11-24 |
-| Serial Console rescue (GRUB, `rd.break`, chroot) | [`azure/serial-console-rescue.md`](azure/serial-console-rescue.md) | Draft | 2026-11-24 |
-| VNets, subnets and routes (effective routes, next hop *None*) | [`azure/vnet-subnets.md`](azure/vnet-subnets.md) | Draft | 2026-11-24 |
+| Outbound access and private subnets | [`azure/outbound-and-private-subnets.md`](azure/outbound-and-private-subnets.md) | Reviewed | 2026-11-21 |
+| Cost and budgets | [`azure/cost-and-budgets.md`](azure/cost-and-budgets.md) | Reviewed | 2026-11-23 |
+| Network security groups (NSGs) | [`azure/nsg.md`](azure/nsg.md) | Reviewed | 2026-11-21 |
+| VM images and sizes | [`azure/vm-images-and-sizes.md`](azure/vm-images-and-sizes.md) | Reviewed | 2026-11-22 |
+| Accelerated networking (MANA) on Rocky 9: VF must stay unmanaged, `60-net.rules` mask | [`azure/accelerated-networking-mana.md`](azure/accelerated-networking-mana.md) | Reviewed | 2026-11-24 |
+| Serial Console rescue (GRUB, `rd.break`, chroot) | [`azure/serial-console-rescue.md`](azure/serial-console-rescue.md) | Reviewed | 2026-11-24 |
+| VNets, subnets and routes (effective routes, next hop *None*) | [`azure/vnet-subnets.md`](azure/vnet-subnets.md) | Reviewed | 2026-11-24 |
 | *(planned, Phase 1: run-command, private-dns, …)* | | | |
 
 ## Linux (`notes/linux/`)
 | Topic | File | Status | Last verified |
 |---|---|---|---|
-| Tailscale tailnet policy (tags, grants, auto-approvers, tests) | [`linux/tailscale-tailnet-policy.md`](linux/tailscale-tailnet-policy.md) | Draft | 2026-11-24 |
-| Tailscale subnet router (`gw-01`: forwarding, routes, SNAT) | [`linux/tailscale-subnet-router.md`](linux/tailscale-subnet-router.md) | Draft | 2026-11-24 |
+| Tailscale tailnet policy (tags, grants, auto-approvers, tests) | [`linux/tailscale-tailnet-policy.md`](linux/tailscale-tailnet-policy.md) | Reviewed | 2026-11-24 |
+| Tailscale subnet router (`gw-01`: forwarding, routes, SNAT) | [`linux/tailscale-subnet-router.md`](linux/tailscale-subnet-router.md) | Reviewed | 2026-11-24 |
 | *(planned, Phase 1–2: splunk-os-prep (THP, ulimits, systemd), firewalld, …)* | | | |

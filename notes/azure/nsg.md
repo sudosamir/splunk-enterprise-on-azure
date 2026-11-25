@@ -1,6 +1,6 @@
 # Azure network security groups (NSGs)
 
-> Verified on: Azure (Germany West Central), az CLI 2.86.0, 2026-11-21 · Status: Draft
+> Verified on: Azure (Germany West Central), az CLI 2.86.0, 2026-11-21 · Status: Reviewed
 
 ## What it is
 A **stateful** layer 3/4 filter (source, source port, destination, destination port, protocol) attached to a subnet
