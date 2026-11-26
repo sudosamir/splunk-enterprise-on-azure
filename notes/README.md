@@ -20,6 +20,9 @@ Status: **Draft** (not yet reviewed) · **Reviewed** (Samir confirmed).
 | Accelerated networking (MANA) on Rocky 9: VF must stay unmanaged, `60-net.rules` mask | [`azure/accelerated-networking-mana.md`](azure/accelerated-networking-mana.md) | Reviewed | 2026-11-24 |
 | Serial Console rescue (GRUB, `rd.break`, chroot) | [`azure/serial-console-rescue.md`](azure/serial-console-rescue.md) | Reviewed | 2026-11-24 |
 | VNets, subnets and routes (effective routes, next hop *None*) | [`azure/vnet-subnets.md`](azure/vnet-subnets.md) | Reviewed | 2026-11-24 |
+| NAT gateway: Standard vs StandardV2, build and verify | [`azure/nat-gateway.md`](azure/nat-gateway.md) | Draft | 2026-11-26 |
+| cloud-init custom data (`bootcmd`, first boot, ASCII-only in the portal) | [`azure/cloud-init-custom-data.md`](azure/cloud-init-custom-data.md) | Draft | 2026-11-26 |
+| Data disks: Standard SSD limits, host caching, LUN → NVMe, partition/XFS/fstab | [`azure/data-disks.md`](azure/data-disks.md) | Draft | 2026-11-26 |
 | *(planned, Phase 1: run-command, private-dns, …)* | | | |
 
 ## Linux (`notes/linux/`)

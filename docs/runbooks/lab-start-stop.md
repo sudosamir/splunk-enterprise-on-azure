@@ -1,6 +1,7 @@
 # Runbook: start and stop the lab
 
-> Last run: start 2026-11-25, stop 2026-11-26 (only `gw-01` exists so far)
+> Last run: start 2026-11-25 (`gw-01` only); stop 2026-11-26 with `splk-sa-01` and `gw-01` (`splk-sa-01` first,
+> gateway last, "OK 0 lab VMs left running")
 
 ## Purpose
 - Start the lab VMs for a session, **deallocate** them at the end, and prove that nothing is left running.

@@ -85,6 +85,8 @@
       "Bash(az network private-dns record-set a list *)",
       "Bash(az network nat gateway list *)",
       "Bash(az network nat gateway show *)",
+      "Bash(az disk list *)",
+      "Bash(az disk show *)",
       "Bash(az consumption usage list *)",
       "WebSearch",
       "WebFetch(domain:splunk.com)",

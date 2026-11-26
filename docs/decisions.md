@@ -1872,9 +1872,21 @@ bootcmd:
   start. That beats writing indexes onto the OS disk. TODO (phase 2): decide at OS prep whether to add
   `RequiresMountsFor=/opt/splunk` in a `Splunkd.service` drop-in.
 - Cost: $4.80/month while the disk exists (throwaway: deleted with `splk-sa-01`).
-- Small Standard SSDs likely stay below Splunk's 800 IOPS figure. Acceptable for a lab.
-  TODO (phase 2): look up the E6 IOPS/throughput limits and the recommended host caching for the data disk before
-  the build.
+- Small Standard SSDs stay below Splunk's 800 IOPS figure. Acceptable for a lab. Looked up 2026-11-26 (session 11, via
+  docs-verifier):
+  - E6: up to 500 IOPS / 100 MB/s; credit-based burst to 600 IOPS / 150 MB/s for up to 30 min (free, on by default).
+    D2s_v6 VM limit: 3,750 IOPS / 106 MBps uncached, 8 data disks, so **the disk is the limit, not the VM**.
+  - **Host caching: None** (Samir, 2026-11-26). Microsoft: "None for write-only and write-heavy disks", ReadOnly for
+    read-heavy, ReadWrite only if the application handles writing cached data to disk itself. Splunk indexing is
+    write-heavy, and Dsv6 lists caching as supported but publishes no cached limits. The docs disagree on the portal
+    default, so it is set explicitly and checked with `az vm show`.
+  - Changing caching later detaches and reattaches a data disk (no VM restart): stop splunkd and unmount first.
+  - Sources: <https://learn.microsoft.com/en-us/azure/virtual-machines/disks-types>,
+    <https://learn.microsoft.com/en-us/azure/virtual-machines/disk-bursting>,
+    <https://learn.microsoft.com/en-us/azure/virtual-machines/sizes/general-purpose/dsv6-series>,
+    <https://learn.microsoft.com/en-us/azure/virtual-machines/premium-storage-performance>,
+    <https://learn.microsoft.com/en-us/azure/virtual-machines/disks-performance>
+    (all checked 2026-11-26)
 - Growing later: expand the disk in Azure, then the partition and `xfs_growfs`. TODO (phase 2): verify the steps
   when needed.
 - Indexers (Phase 3–4) start from this pattern. Sizes are decided then.

@@ -2,7 +2,8 @@
 # Purpose: baseline custom data for every Rocky Linux 9 VM in the lab (ADR-038).
 #   Masks RHEL's 60-net.rules (rename_device) so the MANA VF keeps NM_UNMANAGED=1 from the second boot on
 #   (ADR-034, ISS-016).
-# Use: portal › Create VM › Advanced › Custom data: paste this file as is (the first line must stay "#cloud-config").
+# Use: portal > Create VM > Advanced > Custom data: paste this file as is (the first line must stay "#cloud-config").
+# Keep this file ASCII-only: the portal's preview Create-VM wizard can't validate custom data with non-ASCII (ISS-019).
 #   CLI: az vm create ... --custom-data infra/azure/cloud-init/rocky9-baseline.yaml
 #   Custom data is applied only at creation and can't be changed afterwards. It isn't encrypted: never put secrets here.
 # Why bootcmd: it runs very early on every boot, boot 1 included, and needs no VM agent or network. `ln -sf` is idempotent.

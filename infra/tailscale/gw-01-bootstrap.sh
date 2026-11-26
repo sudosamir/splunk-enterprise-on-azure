@@ -2,7 +2,8 @@
 # infra/tailscale/gw-01-bootstrap.sh: gw-01 bootstrap, part 1 of 2 (contains NO secrets).
 #
 # Run as root with Azure Run Command (ADR-024; no SSH exists yet):
-#   Portal › Virtual machines › gw-01 › Operations › Run command › RunShellScript › paste this file › Run
+#   Portal > Virtual machines > gw-01 > Operations > Run command > RunShellScript > paste this file > Run
+#   Keep this file ASCII-only: it is pasted into a portal field (ISS-019).
 # Does:
 #   1. Kernel IP forwarding for the subnet router (Tailscale KB 1019, ADR-028)
 #   2. Tailscale from the official RHEL 9 repo (pkgs.tailscale.com), starts tailscaled

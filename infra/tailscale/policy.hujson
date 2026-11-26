@@ -1,5 +1,5 @@
 // infra/tailscale/policy.hujson: tailnet policy for the Splunk lab (ADR-032). Source of truth: this file.
-// Apply: Tailscale admin console › Access controls › replace the whole file › Save.
+// Apply: Tailscale admin console > Access controls > replace the whole file > Save. Keep this file ASCII-only (ISS-019).
 // Public-safe: tags, autogroups and lab CIDRs only. Replace <admin-email> ONLY in the console, never here,
 // and drop the angle brackets: "<admin-email>:22" becomes "you@example.com:22" (3 places, all in "tests").
 // Kept brackets = an unknown user = the save is rejected with "want: Accept, got: Drop" (ISS-015).

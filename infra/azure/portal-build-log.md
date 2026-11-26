@@ -33,7 +33,8 @@ Planned order:
    (ADR-023), tags~~ built, see entry 6
 7. ~~`gw-01` follow-up: guest fix (ISS-016, ADR-034), Tailscale bootstrap, Auto-shutdown (ADR-027)~~ done, see entry 7.
    Auto-shutdown first trigger verified 2026-11-25 (ISS-017)
-8. NAT gateway `ng-splunklab-gwc` + `pip-ng-splunklab-gwc` on the Splunk subnets (ADR-023): just before the first
+8. ~~NAT gateway `ng-splunklab-gwc` + `pip-ng-splunklab-gwc`~~ done 2026-11-26, see entry 8. Original plan:
+   NAT gateway on the Splunk subnets (ADR-023): just before the first
    Splunk VM (Phase 2), because it bills 24/7 from creation (≈ $36.50/month). Plan (ADR-037):
    - Before: raise `budget-splunklab-monthly` from €50 to **€100** (Samir, 2026-11-26: Phase 2 fixed costs ≈ $48/month;
      €100 also covers Phases 3–4). Same thresholds; record it as an update in entry 1.
@@ -45,19 +46,21 @@ Planned order:
    - Click-by-click steps and the exact tab names: written at build time (📸 before Create).
    - Verify with read-only `az network nat gateway show` / `az network vnet subnet list`, using queries that print
      names only, never resource IDs (they contain the subscription ID).
-9. `splk-sa-01` (ADR-036, ADR-038, ADR-039): same choices as `gw-01` (entry 6) except:
+9. ~~`splk-sa-01`~~ built 2026-11-26, see entry 9 (ISS-019 on the way). Original plan:
+   `splk-sa-01` (ADR-036, ADR-038, ADR-039): same choices as `gw-01` (entry 6) except:
    - Basics: name `splk-sa-01`; image `resf:rockylinux-x86_64:9-base` (record the exact version).
    - Disks:
      - OS disk: image default, Standard SSD.
-     - New data disk `disk-splk-sa-01-data`: 64 GiB Standard SSD, LUN 0, delete with VM. Host caching: TODO
-       (phase 2), look it up before the build.
+     - New data disk `disk-splk-sa-01-data`: 64 GiB Standard SSD, LUN 0, delete with VM. Host caching **None**
+       (ADR-039, decided 2026-11-26).
    - Networking: `snet-search`; public IP **None**; NIC NSG None.
    - Management: Auto-shutdown on at Create (01:00, UTC+4, email 30 min before; ADR-027).
    - Monitoring: boot diagnostics on.
    - Advanced: Custom data = [`cloud-init/rocky9-baseline.yaml`](cloud-init/rocky9-baseline.yaml), pasted as is.
    - Tags: `role=standalone`, "All resources selected".
    - Cost: $0.121/h while running; disks ≈ $6/month while they exist.
-10. `splk-sa-01` first boot (SSH as `labadmin` via the tailnet; NSG `Allow-SSH-From-Gw` already covers `snet-search`):
+10. ~~`splk-sa-01` first boot + static IP~~ done 2026-11-26, see entry 10 (ADR-038 verified). Original plan:
+    `splk-sa-01` first boot (SSH as `labadmin` via the tailnet; NSG `Allow-SSH-From-Gw` already covers `snet-search`):
     - Samir adds a `Host splk-sa-01` entry to `~/.ssh/config` (ADR-035).
     - **Before any reboot**, run the ADR-038 checks. Also record:
       - `cloud-init --version`
@@ -97,6 +100,11 @@ schedule and its tags (7). Not re-checked: entries 1–2, and the VM's image, di
   "Evaluated spend" showed €0.00: budgets are evaluated every 24 h on cost data that lags 8–24 h.
 - Cost: free.
 - Terraform resource: `azurerm_consumption_budget_subscription` (TODO (phase 6): verify name and arguments)
+- **Update 2026-11-26 (session 11, Phase 2, build log item 8):** Amount €50 → **€100** (Portal › Subscriptions › Samir › Cost
+  Management › Budgets › `budget-splunklab-monthly` › Edit budget). Nothing else changed: the 4 alerts are percentages,
+  so they became €50 / €80 / €100 actual and €100 forecasted; same recipient, no action group. Why: Phase 2 fixed costs
+  ≈ $48/month (NAT gateway); €100 also covers Phases 3–4. Verified with
+  `az consumption budget list --subscription "Samir"` (amount 100.0, thresholds 50/80/100/100, end 2028-10-31).
 
 ### 2. Resource group: rg-splunklab-gwc
 - Date: 2026-11-21 · Phase: 1 · Related ADR: ADR-022
@@ -356,3 +364,149 @@ schedule and its tags (7). Not re-checked: entries 1–2, and the VM's image, di
     schedule's time zone; kept the time zone, notification and tags). `az vm auto-shutdown --time` is UTC.
 - Terraform resources: `azurerm_dev_test_global_vm_shutdown_schedule`; the `60-net.rules` mask goes into cloud-init /
   custom data (ADR-034 TODO (phase 2)) (TODO (phase 6): verify names and arguments)
+
+### 8. NAT gateway: ng-splunklab-gwc (+ pip-ng-splunklab-gwc)
+- Date: 2026-11-26 (session 11) · Phase: 2 · Related ADR: ADR-023, ADR-037
+- Blade / path: the IP first, as in Microsoft's V2 quickstart: Portal › Public IP addresses › + Create. Then Portal ›
+  NAT gateways › + Create (breadcrumb "Network foundation | NAT gateways"); tabs Basics, Outbound IP, Networking, Tags,
+  Review + create.
+- Before: budget raised to €100 (entry 1 update).
+- Price: the portal showed **no price** for the StandardV2 IP, and none is published (Retail Prices API: no V2 IP
+  meter; pricing page: empty "Standardv2" column, checked 2026-11-26). Samir decided: proceed and read the real charge
+  in Cost analysis after 24–48 h. Expected: like Standard, $0.005/h. The gateway costs the same as Standard ($0.045/h
+  + $0.045/GB).
+
+| Tab / pane | Setting | Value | Why / default? |
+|---|---|---|---|
+| Public IP › Basics | Subscription / RG / Region | Samir / `rg-splunklab-gwc` / Germany West Central | ADR-022 |
+| Public IP › Basics | Name / IP version | `pip-ng-splunklab-gwc` / IPv4 | ADR-022 naming |
+| Public IP › Basics | SKU / Tier | **StandardV2** / Regional | A V2 NAT gateway accepts only V2 IPs (ADR-037) |
+| Public IP › Basics | Availability zone | **Zone-redundant** (the only choice for V2) | API shows `zones: 1, 2, 3` |
+| Public IP › Basics | Assignment / Routing preference / Idle timeout | Static / Microsoft network / 4 | Defaults |
+| Public IP › Basics | DNS name label / Domain name label scope (preview) | empty / None | Not needed |
+| Public IP › Basics | DDoS protection type | **Network** (default) | Inherits the VNet's DDoS plan: none, so only the free built-in protection. IP Protection is paid (and preview for V2) |
+| Public IP › Tags | owner / project / env / role | `samir` / `splunk-lab` / `lab` / `network` | ADR-022 |
+| NAT gateway › Basics | Name / Region | `ng-splunklab-gwc` / Germany West Central | ADR-022 |
+| NAT gateway › Basics | SKU | **StandardV2** | ADR-037. No Availability zone field: V2 is zone-redundant only |
+| NAT gateway › Basics | NAT64 | Disabled (default; not in the docs we read) | IPv4-only VNet |
+| NAT gateway › Basics | TCP idle timeout | 4 min (default; range 4–120) | |
+| NAT gateway › Outbound IP | Public IP addresses (IPv4) | `pip-ng-splunklab-gwc` (existing); IPv6 and prefixes None | |
+| NAT gateway › Networking | VNet / subnets | `vnet-splunklab-gwc` / **`snet-mgmt`, `snet-idx`, `snet-search`, `snet-ingest`** | ADR-023: **not** `snet-access` (`gw-01` keeps its own IP for Tailscale direct). The V2 Create flow has this tab (the quickstart attached from the subnet side) |
+| NAT gateway | Flow logs | Off (no field in the Create flow) | Would cost $4/month |
+| NAT gateway › Tags | owner / project / env / role | `samir` / `splunk-lab` / `lab` / `network` | ADR-022 |
+
+- Verification (laptop WSL, read-only; queries print names only, never IDs or the address):
+  ```
+  $ az network public-ip show -g rg-splunklab-gwc -n pip-ng-splunklab-gwc --subscription "Samir" \
+      --query "{name:name, sku:sku.name, tier:sku.tier, zones:zones, alloc:publicIPAllocationMethod, state:provisioningState, tags:tags}" -o json
+  $ az network nat gateway show -g rg-splunklab-gwc -n ng-splunklab-gwc --subscription "Samir" \
+      --query "{name:name, sku:sku.name, idle:idleTimeoutInMinutes, zones:zones, state:provisioningState, tags:tags}" -o json
+  $ az network nat gateway show -g rg-splunklab-gwc -n ng-splunklab-gwc --subscription "Samir" \
+      --query "publicIpAddresses[].id" -o tsv | xargs -n1 basename
+  $ az network vnet subnet list -g rg-splunklab-gwc --vnet-name vnet-splunklab-gwc --subscription "Samir" \
+      --query "[].{name:name, natGw:natGateway!=null, defaultOutbound:defaultOutboundAccess}" -o table
+  ```
+  - IP: StandardV2, Regional, Static, zones `1, 2, 3`, Succeeded; tags clean (+ `created-on` from policy).
+  - Gateway: StandardV2, idle 4, Succeeded, tags clean. `zones: null` in the API (V2 is zone-redundant by SKU per the
+    FAQ; not verified further). One IP: `pip-ng-splunklab-gwc`.
+  - Subnets: `snet-mgmt`, `snet-idx`, `snet-search`, `snet-ingest` → NAT gateway; `snet-access` none. All five keep
+    `defaultOutboundAccess: false`.
+- Cost: gateway ≈ $32.85/month + IP (unpublished, ≈ $3.65 expected), 24/7 from creation, VMs running or not.
+  TODO (phase 2): read the real V2 IP charge in Cost analysis (≥ 24–48 h after creation).
+- Sources: NAT gateway V2 quickstart <https://learn.microsoft.com/en-us/azure/nat-gateway/quickstart-create-nat-gateway-v2>,
+  NAT SKUs <https://learn.microsoft.com/en-us/azure/nat-gateway/nat-sku>, FAQ
+  <https://learn.microsoft.com/en-us/azure/nat-gateway/faq>, GA announcement (Azure Update 547772, "Launched", read via its data source
+  <https://www.microsoft.com/releasecommunications/api/v2/azure/547772>; the updates page needs JavaScript) (all checked
+  2026-11-26 via docs-verifier)
+- Terraform resources: `azurerm_nat_gateway`, `azurerm_public_ip`, `azurerm_nat_gateway_public_ip_association`,
+  `azurerm_subnet_nat_gateway_association`. The GA note said "Terraform support coming soon" for V2 (TODO (phase 6):
+  verify that `azurerm` supports StandardV2, else `azapi`)
+
+### 9. Virtual machine: splk-sa-01 (+ NIC, OS disk, data disk)
+- Date: 2026-11-26 (session 11) · Phase: 2 · Related ADR: ADR-036, ADR-038, ADR-039 (and entry 6 choices) · Issue: ISS-019
+- Blade / path: Portal › Virtual machines › + Create › Azure virtual machine (preview Create-VM experience, as in
+  entry 6). Auto-shutdown afterwards: VM › Operations › Auto-shutdown.
+- **Status: built** on the 4th attempt. Attempts 1–2: "Unable to validate. Deployment options are unavailable", Create
+  greyed out, caused by non-ASCII `›` in the custom data ([ISS-019](../../docs/issues.md)). Fixed by making
+  `rocky9-baseline.yaml` ASCII-only.
+- Only the differences from entry 6 are listed; everything else is as in entry 6.
+
+| Tab / pane | Setting | Value | Why / default? |
+|---|---|---|---|
+| Basics | Virtual machine name | `splk-sa-01` | ADR-036 |
+| Basics | Security type › Configure security features | Secure Boot on, **vTPM on**, integrity monitoring off | vTPM came back **off** on a later attempt; check this link before Create |
+| Basics | Image / Size | `resf:rockylinux-x86_64:9-base` (same card as entry 6) / `Standard_D2s_v6` | ADR-025, ADR-026 |
+| Disks | OS disk type | **Standard SSD (LRS)**, image default size (10 GiB) | Portal default: Premium SSD (policy: Standard SSD only) |
+| Disks | Data disk › Create and attach a new disk | `disk-splk-sa-01-data`, Source None (empty disk), **Standard SSD LRS 64 GiB (E6)**, platform-managed key, shared disk No, **Delete disk with VM: on** | ADR-039. Portal defaults: **Premium SSD P6** and Delete with VM **off** |
+| Disks | Data disk row | LUN 0, **Host caching: None** | ADR-039. Portal default: **Read/Write** (the docs disagreed: ReadOnly vs "not enabled") |
+| Networking | Subnet / Public IP / NIC NSG | `snet-search` (10.10.3.0/24) / **None** / None | ADR-036, ADR-012; the portal's note recommends the subnet's `nsg-search` |
+| Networking | Delete NIC when VM is deleted | **On** | Portal default: off when there is no public IP |
+| Networking | Private IP | No field: Azure assigned 10.10.3.4 (dynamic) | Static 10.10.3.21 after Create (entry 10) |
+| Management | Auto-shutdown | **Off at Create** (attempt 2 tested it as a suspect; not the cause), enabled right after Create | See the Auto-shutdown row below |
+| Advanced | Custom data | [`cloud-init/rocky9-baseline.yaml`](cloud-init/rocky9-baseline.yaml), copied from the file in VS Code (ASCII-only) | ADR-038. Summary shows `Cloud init: Yes` |
+| Tags | owner / project / env / role | `samir` / `splunk-lab` / `lab` / **`standalone`**, "All resources selected" | ADR-022. The summary also lists types not created (VNet, NSG, vault, ...): existing resources kept their tags (checked) |
+| Review + create | Estimate | Basics $88.33 + Disks $6.00 = $94.33/month if run 24/7; "Unable to retrieve prices and legal terms" as in entry 6 | Terms already accepted for `resf` (`az vm image terms show` → `accepted: true`) |
+| After Create | Auto-shutdown | On, **1:00:00 AM**, **(UTC+04:00) Baku** (`Azerbaijan Standard Time`), notification Yes, 30 min, the same email as `gw-01` (the blade pre-fills the tenant address: changed) | ADR-027 |
+
+- Verification (laptop WSL, read-only; queries print no IDs or public IPs):
+  ```
+  $ az vm show -d -g rg-splunklab-gwc -n splk-sa-01 --subscription "Samir" \
+      --query "{power:powerState, privateIp:privateIps, publicIp:publicIps, size:hardwareProfile.vmSize, image:{publisher:storageProfile.imageReference.publisher, offer:storageProfile.imageReference.offer, sku:storageProfile.imageReference.sku, exactVersion:storageProfile.imageReference.exactVersion}, plan:plan, diskController:storageProfile.diskControllerType, osDisk:{type:storageProfile.osDisk.managedDisk.storageAccountType, caching:storageProfile.osDisk.caching, del:storageProfile.osDisk.deleteOption}, dataDisks:storageProfile.dataDisks[].{name:name, lun:lun, caching:caching, type:managedDisk.storageAccountType, del:deleteOption}, security:securityProfile.{type:securityType, secureBoot:uefiSettings.secureBootEnabled, vTpm:uefiSettings.vTpmEnabled}, bootDiag:diagnosticsProfile.bootDiagnostics.enabled, tags:tags}" -o json
+  $ az network nic list -g rg-splunklab-gwc --subscription "Samir" \
+      --query "[?virtualMachine!=null && ends_with(virtualMachine.id, '/splk-sa-01')].{name:name, ip:ipConfigurations[0].privateIPAddress, alloc:ipConfigurations[0].privateIPAllocationMethod, inSnetSearch:ends_with(ipConfigurations[0].subnet.id, '/snet-search'), hasPip:ipConfigurations[0].publicIPAddress!=null, accel:enableAcceleratedNetworking, nicNsg:networkSecurityGroup!=null, tags:tags}" -o json
+  $ az disk list -g rg-splunklab-gwc --subscription "Samir" --query "[?contains(name, 'splk-sa-01')].{name:name, sizeGB:diskSizeGB, state:diskState, tags:tags}" -o json
+  $ az vm get-instance-view -g rg-splunklab-gwc -n splk-sa-01 --subscription "Samir" \
+      --query "{agent:instanceView.vmAgent.vmAgentVersion, agentStatus:instanceView.vmAgent.statuses[0].displayStatus, os:instanceView.osName, ver:instanceView.osVersion}" -o json
+  ```
+  - Image `resf` / `rockylinux-x86_64` / `9-base`, **exactVersion 9.9.20261112**, plan `9-base`. TrustedLaunch, Secure
+    Boot and vTPM true. NVMe. Boot diagnostics on. Agent Ready (version 2.16), rocky 9.9.
+  - OS disk `splk-sa-01_OsDisk_1_<hash>` 10 GB StandardSSD_LRS, caching ReadWrite (Azure's OS-disk default), Delete.
+    Data disk `disk-splk-sa-01-data` 64 GB StandardSSD_LRS, LUN 0, **caching None**, Delete.
+  - NIC `splk-sa-01650`: `snet-search`, 10.10.3.4 Dynamic, no public IP, no NIC NSG, accelerated networking on.
+  - Tags (VM, NIC, both disks): the 4 ADR-022 tags with `role=standalone` + `created-on`. VNet and `nsg-search` still
+    `role=network`.
+  - DNS autoregistration: `splk-sa-01` → 10.10.3.4. While `gw-01` was deallocated, its record was **not** in the zone;
+    after `gw-01` started it was back (10.10.5.10, TTL 10). Observed 2026-11-26, not checked against the docs.
+  - Auto-shutdown schedule `shutdown-computevm-splk-sa-01`: Enabled, `0100`, `Azerbaijan Standard Time`, notification
+    30 min; recipient equal to `gw-01`'s (compared without printing).
+- Cost: compute $0.121/h while running; OS disk ~$1.20/month and data disk $4.80/month while they exist. Quota with both
+  VMs: 4 of 33 regional, Dsv6 4 of 10.
+- Terraform resources: as entry 6, plus `azurerm_managed_disk` + `azurerm_virtual_machine_data_disk_attachment`
+  (`caching = "None"`), `custom_data = filebase64(".../rocky9-baseline.yaml")` (TODO (phase 6): verify names and
+  arguments)
+
+### 10. splk-sa-01 first boot, static IP, second boot
+- Date: 2026-11-26 (session 11) · Phase: 2 · Related ADR: ADR-038, ADR-034, ADR-035, ADR-022 · Issue: ISS-016, ISS-019
+- Path: `az vm start` for `gw-01` (laptop WSL); `~/.ssh/config` `Host splk-sa-01` (HostName
+  `splk-sa-01.splunklab.internal`, user `labadmin`, the lab key; ADR-035); `ssh splk-sa-01` over the tailnet. Static IP:
+  VM › Networking › NIC `splk-sa-01650` › Settings › IP configurations › ipconfig1.
+- Schedule tags: `az tag update --operation Merge` on `shutdown-computevm-splk-sa-01` (4 ADR-022 tags, `role=standalone`;
+  `created-on` kept), as for `gw-01` in entry 7.
+
+| Step | Check (on `splk-sa-01` unless noted) | Result |
+|---|---|---|
+| Boot 1 | `ls -lZ /etc/udev/rules.d/60-net.rules` | `-> /dev/null`, `system_u:object_r:udev_rules_t:s0`, created 13:20 (boot 1) |
+| Boot 1 | `cloud-init status --long` | `status: done`, `errors: []`, `detail: DataSourceAzure [seed=/dev/sr0]` |
+| Boot 1 | `sudo grep -i bootcmd /var/log/cloud-init.log` | `config-bootcmd ran successfully`, frequency **always**, stage `init-network` |
+| Boot 1 | `cloud-init --version` | 24.4 (`24.4-8.el9_8.1.rocky.0.1`) |
+| Boot 1 | `lsblk -f`, `df -h` | **No LVM.** `nvme0n1`: p1 (no fs), p2 vfat EFI 100M `/boot/efi`, p3 XFS 1G `/boot`, p4 XFS 8.9G `/`. Data disk `nvme0n2` (no fs). **No temp disk** |
+| Boot 1 | `ls -l /dev/disk/azure/` | `os`, `os-part1..4`, `data/`: Azure's stable disk links exist (azure-vm-utils or equivalent rules; package not checked) |
+| Boot 1 | `ip -br addr` | `eth0` 10.10.3.4/24; `eth1` (MANA VF) UP, no IP |
+| Boot 1 | `curl -sI https://dl.rockylinux.org/pub/rocky/` | `HTTP/2 200`: outbound through the NAT gateway works |
+| Static IP | ipconfig1: **Static, 10.10.3.21**, Save (VM running) | Azure restarted the VM by itself (boot 2 at 13:46) |
+| Boot 2 | `uptime -s` | 13:46:42 (a new boot) |
+| Boot 2 | `ip -br addr` | `eth0` **10.10.3.21/24**; `eth1` UP, **no IP** |
+| Boot 2 | `udevadm info /sys/class/net/eth1 \| grep NM_UNMANAGED` | `E: NM_UNMANAGED=1` |
+| Boot 2 | `nmcli -t -f DEVICE,STATE device` | `eth0:connected`, `eth1:unmanaged` |
+| Boot 2 | `ls -lZ .../60-net.rules` | still `-> /dev/null`; timestamp 13:46: `bootcmd` re-created it on boot 2 |
+| Boot 2 | `sudo grep -c 'config-bootcmd ran successfully' /var/log/cloud-init.log` | `2` (once per boot) |
+| Azure (WSL) | `az vm get-instance-view` / `az network nic show` / private DNS record list | Agent **Ready**; NIC Static 10.10.3.21; `splk-sa-01` → 10.10.3.21, `gw-01` → 10.10.5.10 |
+
+- Result: **ADR-038 verified.** The ISS-016 boot passed with no serial-console rescue. ISS-019's fix is verified too:
+  the custom data arrived intact.
+- Data disk (same session, guest-side, so it lives in the runbook): GPT + one partition on `/dev/disk/azure/data/by-lun/0`
+  (Azure adds no `0-part1` link), XFS label `splunk`, fstab `UUID=<fs-uuid> /opt/splunk xfs defaults,nofail 0 0`,
+  `restorecon` (`unlabeled_t` → `usr_t`). Boot 3 (`sudo reboot`): `opt-splunk.mount` active, mask still holding, bootcmd
+  count 3. Steps: [`splunk-install-rocky.md`](../../docs/runbooks/splunk-install-rocky.md) section 1.
+- Next on this VM: OS prep (incl. `splunk:splunk` ownership of `/opt/splunk`), Splunk 10.6 install.
+- Session ended with `scripts/lab-stop.sh`: both VMs deallocated ("OK 0 lab VMs left running").

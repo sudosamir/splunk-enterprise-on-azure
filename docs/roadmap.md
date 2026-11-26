@@ -71,9 +71,11 @@ Blueprint section numbers refer to [`exam/splk-1003-blueprint-map.md`](exam/splk
 ## Phase 2: Standalone Splunk
 **Goal:** learn single-instance Splunk deeply: install, configuration layering, indexes, licensing, users, inputs, parsing.
 **Prerequisites:** Phase 1. Standalone VM: **throwaway `splk-sa-01`** (decided 2026-11-26, ADR-036).
-- [ ] NAT gateway `ng-splunklab-gwc` attached to the Splunk subnets, before the first Splunk VM (ADR-023)
+- [x] NAT gateway `ng-splunklab-gwc` attached to the Splunk subnets, before the first Splunk VM (ADR-023) (2026-11-26,
+  StandardV2, build log entry 8)
 - [ ] VM + Standard SSD data disk mounted at `/opt/splunk` (ADR-039); mount, fstab, ownership; ADR-034 mask via custom
-  data (ADR-038)
+  data (ADR-038). Done 2026-11-26 except the `splunk:splunk` ownership (with OS prep): `splk-sa-01` built, mask verified
+  on boots 2–3, disk mounted (build log entries 9–10)
 - [ ] OS prep: dedicated `splunk` user, THP disabled, ulimits, chrony, host firewall (firewalld) rules
 - [ ] Install Splunk Enterprise 10.6 under `/opt/splunk`; boot-start via systemd (`-systemd-managed 1 -user splunk`)
 - [ ] Splunk Web / CLI basics; `$SPLUNK_HOME` layout; `splunkd.log`, `_internal`

@@ -23,6 +23,8 @@ Problems we hit, why they happened, how we fixed them, and what to remember. New
 | [ISS-016](#iss-016-gw-01-vm-agent-unresponsive-after-the-private-ip-change-mana-vf-eth1-got-an-ip) | 2026-11-23 | 1 | Azure VM / MANA / guest networking | `gw-01` agent unresponsive after the private-IP change; MANA VF `eth1` got an IP | Resolved |
 | [ISS-017](#iss-017-auto-shutdown-did-not-fire-on-short-lead-tests) | 2026-11-24 | 1 | Azure Auto-shutdown schedule | Auto-shutdown did not fire on short-lead tests | Resolved |
 | [ISS-018](#iss-018-az-vm-list-usage-currentvalue-is-a-string-so-a-numeric---query-filter-fails) | 2026-11-26 | 2 | az CLI | `az vm list-usage` `currentValue` is a string: numeric `--query` filter fails | Resolved |
+| [ISS-019](#iss-019-create-vm-wizard-unable-to-validate-create-greyed-out-non-ascii-characters-in-custom-data) | 2026-11-26 | 2 | Azure portal (Create VM) | "Unable to validate", Create greyed out: non-ASCII characters in custom data | Resolved |
+| [ISS-020](#iss-020-always-allow-clicks-rewrote-the-committed-claudesettingsjson-broad-az-disk--one-off-rules) | 2026-11-26 | 2 | Claude Code permissions | "Always allow" clicks rewrote the committed `.claude/settings.json` (broad `az disk *`, one-off rules) | Workaround |
 
 > Dates: these seven came up during the 2026-11-20/21 planning sessions; exact day per issue was not recorded.
 
@@ -848,3 +850,125 @@ use `to_number(currentValue) > \`0\``. That variant was not tested here. Related
 ### Sources
 - Azure CLI `--query`: <https://learn.microsoft.com/cli/azure/query-azure-cli> (URL to verify)
 - JMESPath `to_number`: <https://jmespath.org/specification.html#to-number> (URL to verify)
+
+---
+
+## ISS-019: Create-VM wizard "Unable to validate", Create greyed out: non-ASCII characters in custom data
+
+- **Date:** 2026-11-26
+- **Phase:** 2
+- **Component:** Azure portal (preview Create-VM experience, Advanced › Custom data)
+- **Status:** Resolved
+
+### Symptom
+```
+Unable to validate. Deployment options are unavailable.
+```
+Red banner on Review + create, **Create greyed out**. Clicking the banner showed no details. The yellow
+`Unable to retrieve prices and legal terms` appeared as well, but `gw-01` showed it too and was created fine
+(build log entry 6), so it is not the cause.
+
+### Environment
+- Azure portal, preview Create-VM experience ("This is a preview of a new Create-VM experience"), browser on Windows.
+- VM `splk-sa-01`: `resf:rockylinux-x86_64:9-base` 9.9.20261112, D2s_v6, Trusted launch.
+- Custom data: [`infra/azure/cloud-init/rocky9-baseline.yaml`](../infra/azure/cloud-init/rocky9-baseline.yaml) as of
+  commit `74b4928`.
+
+### Root cause
+The custom data contained three `›` characters (U+203A, UTF-8 `e2 80 ba`) in a comment line. The same file with ASCII
+`>` validates. The portal base64-encodes custom data in the browser. **Suspected mechanism** (not documented): a
+Latin-1-only encoder (JavaScript `btoa()`) throws on characters outside Latin-1, and the wizard reports only "Unable to
+validate". The az CLI (`--custom-data <file>`) encodes the file's bytes itself and is not affected.
+
+Ruled out:
+- Marketplace terms: `az vm image terms show --publisher resf --offer rockylinux-x86_64 --plan 9-base` → `accepted: true`
+- Image: `az vm image show --urn resf:rockylinux-x86_64:9-base:latest` → 9.9.20261112, Gen2, TrustedLaunchSupported, NVMe
+- Auto-shutdown at Create and vTPM, by changing one input at a time:
+
+| Attempt | vTPM | Data disk | Auto-shutdown | Custom data | Create |
+|---|---|---|---|---|---|
+| 1 | Yes | 1 | on | file with `›` | greyed out |
+| 2 | No | 1 | off | file with `›` | greyed out |
+| 3 | No | none | off | none | enabled |
+| 4 | Yes | 1 | off | ASCII-only file | enabled |
+
+### Fix
+```
+# laptop (WSL), repo: replace the non-ASCII characters, then check (must print nothing / 0)
+# infra/azure/cloud-init/rocky9-baseline.yaml line 5: "portal › Create VM › ..." -> "portal > Create VM > ..."
+# plus a comment line: "Keep this file ASCII-only ..."
+grep -nP '[^\x00-\x7F]' infra/azure/cloud-init/rocky9-baseline.yaml
+```
+- Paste custom data by copying from the file in VS Code (Ctrl+A, Ctrl+C), not from a chat window.
+- Same change in `infra/tailscale/gw-01-bootstrap.sh` and `infra/tailscale/policy.hujson` for consistency. They had
+  pasted fine into Run Command and the Tailscale console, but they are portal pastes too.
+
+### Verification
+- Attempt 4 (ASCII-only file, all else as in attempt 1 except auto-shutdown): Create enabled, summary `Cloud init: Yes`;
+  `splk-sa-01` created (Provisioning succeeded, agent Ready).
+- First boot (build log entry 10): `/etc/udev/rules.d/60-net.rules -> /dev/null`, `cloud-init status: done`,
+  `config-bootcmd ran successfully`: the custom data arrived intact.
+
+### Lesson
+Anything pasted into a portal field (custom data, scripts) must be **ASCII-only**: check with
+`grep -nP '[^\x00-\x7F]' <file>`. When a portal wizard fails with a generic message, change one input at a time.
+
+### Sources
+- Custom data and cloud-init on Azure VMs (base64, applied at first boot): <https://learn.microsoft.com/en-us/azure/virtual-machines/custom-data> (checked 2026-11-26)
+- MDN `btoa()` (Latin-1 only): <https://developer.mozilla.org/en-US/docs/Web/API/Window/btoa> (URL to verify)
+
+---
+
+## ISS-020: "Always allow" clicks rewrote the committed .claude/settings.json (broad `az disk *`, one-off rules)
+
+- **Date:** 2026-11-26
+- **Phase:** 2
+- **Component:** Claude Code permissions (`.claude/settings.json`)
+- **Status:** Workaround
+
+### Symptom
+`git status` showed `.claude/settings.json` modified although Claude never edited it. The diff:
+```
++      "Bash(az disk *)"                       <- from approving a read-only "az disk list ..." prompt
++      "Bash(xargs -n1 basename)"              <- from a pipe helper in a read-only check
++      "Bash(scripts/extract-session-screenshots.sh --dry-run screenshots/<session>/ ~/.claude/projects/<project>/<session-id>.jsonl)"
+       (the whole "ask" block moved below "deny")
+```
+After Claude restored the file from git, the next "always allow" click wrote it again, **including the rules Claude had
+removed**, and duplicated the two lines Claude had added.
+
+### Environment
+Claude Code in VS Code (WSL), session 11. The permission prompt's "always allow" option.
+
+### Root cause
+Suspected (observed, not checked against the docs): "always allow" saves a rule to the project's shared
+`.claude/settings.json` (committed, soon public) and rewrites the **whole** file from Claude Code's in-memory copy
+(hence the reorder, the re-added rules and the duplicates). The suggested rule can be broader than the command:
+approving `az disk list ...` produced `Bash(az disk *)`. Ask rules still win over allow rules, so `az disk create/delete/update`
+kept prompting, but `az disk grant-access` (a SAS URL that downloads the whole disk) has no ask verb and would have run
+silently. That breaks the security rules ("never always-allow a state-changing pattern"; broad allow rules need an ADR).
+
+### Fix
+```
+# laptop (WSL), repo: restore the committed version, then add only the read-only forms (ADR-031 pattern)
+git checkout -- .claude/settings.json
+#   + "Bash(az disk list *)", "Bash(az disk show *)" next to the other az list/show rules
+git diff --stat -- .claude/settings.json      # must be "2 insertions"
+```
+- Workaround: answer prompts with **"Yes" (once)**, not "always allow". Wanted permanent rules are added by editing the
+  file deliberately (and an ADR if broad).
+- `/session-end` step 11 already shows the diff: check `.claude/settings.json` in it before every commit.
+
+### Verification
+`git diff -- .claude/settings.json` = the 2 read-only lines only; `jq empty` → valid JSON (2026-11-26, before the
+commit).
+
+### Lesson
+Every "always allow" click edits a committed, soon-public file, possibly with a broader rule than the command. Click
+"Yes" once; review `.claude/settings.json` in every diff. Related: ISS-008, ISS-009. The machine-local
+`.claude/settings.local.json` holds similar broad rules from earlier sessions (`az vm *`, `az network *`, `az resource *`,
+`az monitor *`, `az consumption *`, `git add *`): TODO (phase 2): clean them up (e.g. `az resource invoke-action`,
+`move`, `tag` match no ask verb).
+
+### Sources
+- Claude Code permissions (rule syntax, settings files, deny → ask → allow): <https://code.claude.com/docs/en/permissions> (URL to verify for "always allow" behavior)
