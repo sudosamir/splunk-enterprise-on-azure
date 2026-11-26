@@ -16,7 +16,7 @@ Limits: [`azure-environment.md`](../azure-environment.md).
 | Role | Size | vCPU / RAM | Family | Why |
 |---|---|---|---|---|
 | `gw-01` | D2s_v6 | 2 / 8 GiB | Dsv6 | Smallest usable current-gen size; first test of image + NVMe + MANA |
-| Standalone `splk-sa-01` (Phase 2, if throwaway) | D2s_v6 | 2 / 8 GiB | Dsv6 | Indexing + search on one box |
+| Standalone `splk-sa-01` (Phase 2, throwaway: ADR-036) | D2s_v6 | 2 / 8 GiB | Dsv6 | Indexing + search on one box. 64 GiB data disk at `/opt/splunk` (ADR-039) |
 | Indexers `splk-idx-01..03` | D2s_v6 | 2 / 8 GiB | Dsv6 | No temp disk; NVMe + Gen2 image. Separate Standard SSD data disk for indexes |
 | Search heads `splk-sh-01..03` | D2s_v7 | 2 / 8 GiB | Dsv7 | NVMe-only images, Gen2 |
 | `splk-mgmt-01`, `splk-mgmt-02`, `splk-hf-01` | D2s_v6 or D2s_v7 | 2 / 8 GiB | Dsv6 / Dsv7 | TODO (phase 3): assign after the Dsv6/Dsv7 quota request |
@@ -73,7 +73,12 @@ Linux pay-as-you-go, Germany West Central (Azure Retail Prices API, queried 2026
 | D2s_v3 (not used, End of Life) | $0.115 / running hour |
 | Standard SSD E3 (16 GiB) / E4 (32 GiB) / E6 (64 GiB) | $1.20 / $2.40 / $4.80 per month, plus $0.002 per 10K transactions |
 | Private DNS zone `splunklab.internal` | $0.50 per month + $0.40 per million queries |
+| NAT gateway (Standard; StandardV2 the same per docs, ADR-037) | $0.045 / hour (≈ $32.85/month) + $0.045 per GB processed (queried 2026-11-26) |
+| Standard static public IPv4 | $0.005 / hour (≈ $3.65/month). No StandardV2 IP meter in the API yet (2026-11-26) |
 
 - Phase 1 running: `gw-01` $0.121/h. Fixed while it exists: OS disk (~$1.20–2.40) + `pip-gw-01` (~$3.65) + DNS zone ($0.50) ≈ **$5–7/month**.
+- Phase 2 adds, while they exist: NAT gateway + its IP ≈ **$36.50/month** (if the StandardV2 IP costs the same), and
+  for `splk-sa-01` an OS disk (~$1.20) + a 64 GiB data disk (E6, $4.80) ≈ **$6/month**. Fixed total ≈ **$48/month**.
+  Compute: `gw-01` + `splk-sa-01` ≈ $0.24/h while both run.
 - Phase 5 running (10 VMs): about **$1.3–1.4 per hour** compute, plus disks, the NAT gateway and public IPs.
-- TODO (phase 2): add data disk and NAT gateway prices per phase.
+- TODO (phase 3): data disk sizes and fixed cost per phase from Phase 3 on (decided when the indexers are sized).

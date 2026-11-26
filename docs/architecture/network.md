@@ -15,12 +15,14 @@ so the first usable host is `.4`. The /24s are oversized but readable.
 | | | `splk-mgmt-02` (Deployment Server + MC + License Manager) | 10.10.1.12 |
 | `snet-idx` | 10.10.2.0/24 | `splk-idx-01`, `splk-idx-02`, `splk-idx-03` | 10.10.2.11–13 |
 | `snet-search` | 10.10.3.0/24 | `splk-sh-01` (later `splk-sh-02`, `splk-sh-03`) | 10.10.3.11–13 |
+| | | `splk-sa-01` (Phase 2 standalone, throwaway: ADR-036) | 10.10.3.21 |
 | `snet-ingest` | 10.10.4.0/24 | `splk-hf-01` | 10.10.4.11 |
 | `snet-access` | 10.10.5.0/24 | `gw-01` (Tailscale subnet router) | 10.10.5.10 |
 | `snet-endpoints` | 10.10.10.0/24 | optional cloud endpoints | 10.10.10.x |
 | remote (tailnet) | 100.64.0.0/10 (Tailscale CGNAT) | laptop, VMware lab (GOAD etc.), VPS | via Tailscale |
 
-TODO (phase 2): decide where the standalone `splk-sa-01` lives (e.g. `snet-search`, 10.10.3.21) if it is throwaway.
+The standalone `splk-sa-01` lives in `snet-search` at 10.10.3.21, outside the search heads' range, and is deleted
+before Phase 4 at the latest ([ADR-036](../decisions.md#adr-036-standalone-splunk-throwaway-splk-sa-01-in-snet-search)).
 
 ## Diagram: Phase 1 as built
 Thick = the encrypted tunnel, thin = traffic inside the VNet or out of it, dashed = Tailscale control plane.
@@ -188,12 +190,13 @@ private subnets** (no default outbound access), so an explicit method is require
 Decision ([ADR-023](../decisions.md#adr-023-outbound-internet-nat-gateway-for-splunk-subnets-public-ip-on-gw-01)):
 | Subnet | Outbound via |
 |---|---|
-| `snet-mgmt`, `snet-idx`, `snet-search`, `snet-ingest` (+ `snet-endpoints` if used) | One **NAT gateway** (+ its public IP) |
+| `snet-mgmt`, `snet-idx`, `snet-search`, `snet-ingest` (+ `snet-endpoints` if used) | One **NAT gateway** `ng-splunklab-gwc`, StandardV2, with StandardV2 public IP `pip-ng-splunklab-gwc` |
 | `snet-access` (`gw-01`) | `gw-01`'s own **Standard static public IP**; **no NAT gateway** on this subnet (it would override the VM's IP) |
 
 - `nsg-access`: no inbound from the internet except UDP 41641 (ADR-024). SSH only via the tailnet.
 - Don't add 0.0.0.0/0 UDRs to the Splunk subnets: a route to an appliance overrides the NAT gateway.
-- TODO (phase 2): NAT gateway SKU (Standard vs StandardV2) and regional support, verified before creation.
+- SKU: **StandardV2** ([ADR-037](../decisions.md#adr-037-nat-gateway-sku-standardv2)): Microsoft's recommendation,
+  supported in Germany West Central (checked 2026-11-26). Zone-redundant; NAT flow logs off.
 
 ## DNS (decided: ADR-029)
 - **Azure Private DNS zone `splunklab.internal`**, linked to `vnet-splunklab-gwc` with **autoregistration**

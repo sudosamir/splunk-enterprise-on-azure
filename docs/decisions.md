@@ -41,6 +41,10 @@ Source URLs were opened and checked on 2026-11-21 unless marked otherwise.
 | [ADR-033](#adr-033-screenshots-raw-ones-stay-local-cleaned-copies-in-docsimages-leak-check-blocks-images-elsewhere) | Screenshots: raw ones stay local, cleaned copies in docs/images, leak check blocks images elsewhere | 2026-11-24 | Accepted | 1 |
 | [ADR-034](#adr-034-rocky-linux-9-on-accelerated-networking-mask-60-netrules-before-the-second-boot) | Rocky Linux 9 on accelerated networking: mask 60-net.rules before the second boot | 2026-11-24 | Accepted | 1 |
 | [ADR-035](#adr-035-lab-start-checks-guests-over-ssh-plus-vm-agent-status) | lab-start checks guests over SSH plus VM agent status | 2026-11-24 | Accepted | 1 |
+| [ADR-036](#adr-036-standalone-splunk-throwaway-splk-sa-01-in-snet-search) | Standalone Splunk: throwaway splk-sa-01 in snet-search | 2026-11-26 | Accepted | 2 |
+| [ADR-037](#adr-037-nat-gateway-sku-standardv2) | NAT gateway SKU: StandardV2 | 2026-11-26 | Accepted | 2 |
+| [ADR-038](#adr-038-applying-the-adr-034-mask-at-vm-creation-cloud-init-bootcmd-in-custom-data) | Applying the ADR-034 mask at VM creation: cloud-init bootcmd in custom data | 2026-11-26 | Accepted | 2 |
+| [ADR-039](#adr-039-splunk-vm-disk-layout-one-data-disk-mounted-at-optsplunk) | Splunk VM disk layout: one data disk mounted at /opt/splunk | 2026-11-26 | Accepted | 2 |
 
 ---
 
@@ -793,7 +797,7 @@ private DNS zones have no abbreviation (use the DNS domain name).
 - **Network:** VNet `vnet-splunklab-gwc`; subnets `snet-<tier>`; NSGs `nsg-<tier>`.
 - **Outbound (ADR-023):** NAT gateway `ng-splunklab-gwc` with public IP `pip-ng-splunklab-gwc`; `gw-01`'s public IP `pip-gw-01`.
 - **VMs:** hostname = Azure VM name: `splk-mgmt-01/02`, `splk-idx-01..03`, `splk-sh-01..03`, `splk-hf-01`, `gw-01`
-  (Phase 2 standalone: `splk-sa-01` if throwaway).
+  (Phase 2 standalone: `splk-sa-01`, throwaway: decided in [ADR-036](#adr-036-standalone-splunk-throwaway-splk-sa-01-in-snet-search)).
 - **Tags on every resource:** `owner=samir`, `project=splunk-lab`, `env=lab`, `role=<role>` (Azure policy adds `created-on`).
   For non-VM resources (clarified 2026-11-21): `role=shared` for the RG, `role=network` for VNet, NSGs, NAT gateway and its IP.
 - **Address plan:** see [`architecture/network.md`](architecture/network.md#address-plan).
@@ -857,8 +861,8 @@ private DNS zones have no abbreviation (use the DNS domain name).
 - Subnets stay private (default). Attach the NAT gateway before the first VM in a subnet. Changing a subnet's
   private setting only reaches existing VMs after deallocation.
 - `gw-01` remains the single point of failure for **access** (ADR-012), but not for Splunk outbound.
-- TODO (phase 2): choose the NAT gateway SKU (Standard vs StandardV2: StandardV2 needs StandardV2 public IPs, no
-  in-place upgrade); verify regional support before creating it.
+- NAT gateway SKU: **StandardV2**, decided in [ADR-037](#adr-037-nat-gateway-sku-standardv2) (2026-11-26;
+  supported in Germany West Central, needs a StandardV2 public IP, no in-place upgrade).
 - Terraform (Phase 6): set `defaultOutboundAccess` explicitly ([ADR-010](#adr-010-infrastructure-method-portal-first-then-terraform)).
 
 ### Sources (verified 2026-11-21)
@@ -1588,8 +1592,8 @@ Alternatives to the mask itself were rejected in ISS-016:
 - Every Rocky Linux 9 VM in the lab gets `/etc/udev/rules.d/60-net.rules -> /dev/null` before its second boot.
 - After every start, and in each VM's first-boot checks: the VF (`eth1`) has no IP, and `udevadm info` shows
   `NM_UNMANAGED=1`.
-- TODO (phase 2): decide how it's applied at creation (cloud-init custom data at create vs a first-boot Run Command)
-  before the first Splunk VM.
+- How it's applied at creation: cloud-init `bootcmd` in custom data, decided in
+  [ADR-038](#adr-038-applying-the-adr-034-mask-at-vm-creation-cloud-init-bootcmd-in-custom-data) (2026-11-26).
 
 ### Consequences
 - It turns off `HWADDR`-based renaming for all NICs. That isn't needed: `net.ifnames=0` and cloud-init's driver-aware
@@ -1646,3 +1650,244 @@ Alternatives to the mask itself were rejected in ISS-016:
 ### Related
 - ADRs: ADR-022, ADR-027, ADR-034
 - Issues: ISS-016
+
+---
+
+## ADR-036: Standalone Splunk: throwaway splk-sa-01 in snet-search
+
+- **Date:** 2026-11-26 · **Status:** Accepted · **Phase:** 2
+
+### Context
+- Phase 2 needs one standalone Splunk Enterprise 10.6 instance (indexing + search on one box). The roadmap left open:
+  a throwaway VM, or a VM that is reused as a Phase 3 node.
+- Phase 2 is where we experiment: `etc/system/local` vs apps, test indexes, the Developer license, props/transforms,
+  inputs. All of that stays on the instance.
+- Hostname = Azure VM name ([ADR-022](#adr-022-naming-tagging-address-plan-and-admin-user)). An Azure VM can't be
+  renamed after creation (URL to verify).
+- Quota ([ADR-026](#adr-026-vm-sizes-current-generation-only)): Phase 2 = 4 of 33 vCPUs. Phase 5 fits the Dsv6/Dsv7
+  families exactly only if the standalone is deleted before Phase 4.
+- Address plan (`architecture/network.md`): `snet-search` 10.10.3.0/24 holds the search heads at .11–.13.
+
+### Options considered
+| Option | Pros | Cons |
+|---|---|---|
+| **A: Throwaway `splk-sa-01`** | Phase 3 starts clean; the name matches the role; rebuilding is practice for the runbook and Terraform; quota fine (4 of 33) | Its disks bill while it exists; Phase 3 builds new VMs anyway |
+| B: Reuse: build as e.g. `splk-idx-01`, run standalone in Phase 2, convert in Phase 3 | One VM fewer to build | Phase 2 experiments carry into the distributed lab; converting a standalone to a peer is messy; the name says indexer while it is a standalone |
+
+### Decision
+**A** (Samir, 2026-11-26).
+- `splk-sa-01`: D2s_v6 (ADR-026), `resf:rockylinux-x86_64:9-base` (ADR-025), subnet `snet-search`, static private IP
+  **10.10.3.21** (set on the NIC at creation if the wizard allows it, otherwise right after, as on `gw-01`).
+- Tag `role=standalone` (other tags per ADR-022). No public IP (ADR-012).
+- Created with the ADR-038 custom data and the ADR-039 disk layout.
+
+### Consequences
+- Delete it (VM, NIC, disks) before Phase 4 at the latest (ADR-026). Deleting it before Phase 3 is fine too.
+- `nsg-search` gets the standalone's inbound rules as we need them, from 10.10.5.10 (Tailscale SNAT, ADR-028):
+  Splunk Web 8000 first, later 9997 (forwarders) and 8088 (HEC) if tested here. The Phase 3 search head rules can
+  reuse the 8000 rule. TODO (phase 2): add each rule to `network.md` and the build log when it is created.
+- `scripts/lab-start.sh` / `lab-stop.sh` pick it up by tag; it needs an `~/.ssh/config` entry (ADR-035).
+
+### Sources
+- None new: our own design on top of ADR-022, ADR-026 and `network.md`.
+
+### Related
+- ADRs: ADR-012, ADR-022, ADR-025, ADR-026, ADR-028, ADR-035, ADR-038, ADR-039
+
+---
+
+## ADR-037: NAT gateway SKU: StandardV2
+
+- **Date:** 2026-11-26 · **Status:** Accepted · **Phase:** 2
+
+### Context
+- [ADR-023](#adr-023-outbound-internet-nat-gateway-for-splunk-subnets-public-ip-on-gw-01) chose one NAT gateway
+  (`ng-splunklab-gwc` + `pip-ng-splunklab-gwc`) for `snet-mgmt`, `snet-idx`, `snet-search`, `snet-ingest`, and left
+  the SKU open. Microsoft docs, checked 2026-11-26:
+  - StandardV2 is supported in Germany West Central. Excluded regions: *"Canada East, India South Central, Sweden
+    South, West India"*.
+  - *"We recommend the StandardV2 SKU."* Standard is zonal or no-zone, and *"We don't recommend a nonzonal
+    configuration"*. StandardV2 *"is zone-redundant only"*.
+  - *"Standard public IPs aren't supported with StandardV2."* StandardV2 public IPs are zone-redundant and static.
+  - *"You can't upgrade the Standard SKU to the StandardV2 SKU."*
+  - StandardV2 adds ICMP echo, IPv6, NAT64, 100 Gbps and native NAT flow logs. Both SKUs: 50,000 connections per IP
+    per destination, 1 VNet, up to 800 subnets.
+  - Known issue: attaching StandardV2 to an **empty subnet created before April 2025** can fail. Our subnets were
+    created 2026-11-21 (build log entry 3).
+  - No official page I could open says "generally available" in so many words. Only DDoS is labeled preview in the
+    SKU table.
+- Price:
+  - Docs: no cost difference between the SKUs.
+  - Retail Prices API (2026-11-26): Standard $0.045/h + $0.045/GB (region "Global"); Standard static public IPv4 in
+    germanywestcentral $0.005/h.
+  - The API has **no StandardV2 hourly meter and no StandardV2 public IP meter** yet. It does list a
+    "StandardV2 Log Enabled" meter at $4/month.
+- Cost is not a constraint; prefer the vendor-recommended option (Samir, 2026-11-21).
+
+### Options considered
+| Option | Pros | Cons |
+|---|---|---|
+| **A: StandardV2** | Microsoft's recommendation; zone-redundant; ICMP, IPv6, flow logs; no migration later | Needs a StandardV2 public IP whose price isn't published yet; newer, fewer examples; GA not stated outright |
+| B: Standard | Mature, many examples; IP price known | Nonzonal by default (not recommended); no upgrade path to StandardV2, only a rebuild |
+
+### Decision
+**A** (Samir, 2026-11-26). `ng-splunklab-gwc`, SKU **StandardV2**, with a new StandardV2 public IP
+`pip-ng-splunklab-gwc`. Both tagged `role=network`. Associated with the four Splunk subnets, **not** `snet-access`
+(ADR-023).
+- Before Create, read the portal's cost estimate for the StandardV2 IP. If it is clearly above $0.005/h, or policy
+  denies StandardV2, stop and fall back to Standard (no zone). Record the outcome in a new ADR.
+
+### Consequences
+- Expected fixed cost from creation: about $32.85 (gateway) + $3.65 (IP, if priced like Standard) ≈ **$36.50/month**,
+  plus $0.045/GB processed. It bills while it exists, even with every VM deallocated.
+- NAT flow logs stay **off** (the "Log Enabled" meter is $4/month; we don't need them).
+- Created just before the first Splunk VM (`splk-sa-01`), so the VM has outbound internet at its first boot (dnf).
+- No in-place SKU change later. Switching means a new gateway + IP and re-associating the subnets (short outage).
+- TODO (phase 6): check Terraform `azurerm` support for StandardV2 NAT gateways and public IPs.
+
+### Sources (verified 2026-11-26 via docs-verifier)
+- NAT gateway SKUs: <https://learn.microsoft.com/en-us/azure/nat-gateway/nat-sku>
+- NAT gateway overview: <https://learn.microsoft.com/en-us/azure/nat-gateway/nat-overview>
+- NAT gateway FAQ: <https://learn.microsoft.com/en-us/azure/nat-gateway/faq>
+- Reliability in NAT Gateway: <https://learn.microsoft.com/en-us/azure/reliability/reliability-nat-gateway>
+- Migrate to StandardV2 (portal steps): <https://learn.microsoft.com/en-us/azure/nat-gateway/nat-gateway-v2-migrate>
+- Troubleshoot NAT gateway (known issues): <https://learn.microsoft.com/en-us/troubleshoot/azure/nat-gateway/troubleshoot-nat>
+- Public IP addresses (StandardV2 IPs): <https://learn.microsoft.com/en-us/azure/virtual-network/ip-services/public-ip-addresses>
+- Azure Retail Prices API: <https://prices.azure.com/api/retail/prices> (queried 2026-11-26, filters `contains(productName, 'NAT Gateway')`, `skuName eq 'StandardV2'`, public IPs in germanywestcentral)
+
+### Related
+- ADRs: ADR-022, ADR-023 (its SKU TODO is closed by this ADR)
+
+---
+
+## ADR-038: Applying the ADR-034 mask at VM creation: cloud-init bootcmd in custom data
+
+- **Date:** 2026-11-26 · **Status:** Accepted · **Phase:** 2
+
+### Context
+- [ADR-034](#adr-034-rocky-linux-9-on-accelerated-networking-mask-60-netrules-before-the-second-boot): every Rocky 9
+  VM needs `/etc/udev/rules.d/60-net.rules -> /dev/null` **before its second boot**. Boot 1 is healthy; from boot 2 on
+  the VM agent goes unresponsive without it (ISS-016). On `gw-01` it was applied by hand (Serial console, `rd.break`).
+- The RESF image runs cloud-init (it writes `ifcfg-eth0` at boot, ISS-016).
+- Microsoft and cloud-init docs, checked 2026-11-26:
+  - Custom data is passed in `ovf-env.xml` and processed by cloud-init during provisioning (first boot). Max 64 KB.
+    *"For single VMs, you can't update custom data in the VM model."* *"We advise not to store sensitive data in
+    custom data."*
+  - `bootcmd`: frequency *always*, runs *"very early in the boot process"*. `runcmd`: once per instance, run by
+    `scripts_user` in the Final stage, after cloud-init has already reported provisioning success to Azure.
+  - `write_files` has no symlink option.
+  - Run Command uses the VM agent, needs outbound 443, runs as root, up to 90 minutes, one script at a time.
+- The portal's Create VM › Advanced tab has a "Custom data (cloud-init)" field (seen at the `gw-01` build, build log
+  entry 6). No official page describing that field was found.
+
+### Options considered
+| Option | Pros | Cons |
+|---|---|---|
+| **A: Custom data, `bootcmd`** | Runs very early on every boot, boot 1 included; no VM agent or network needed; re-applies if the link disappears; goes straight into Terraform `custom_data`; no secret in it | Can't be edited after Create; still needs a check before the first reboot |
+| B: Custom data, `runcmd` | The usual bootstrap module; runs once | Runs late in boot 1: "VM created" doesn't mean it ran; an early reboot skips it; doesn't re-apply |
+| C: Run Command at first boot | What we did on `gw-01`; output in the portal | A manual step to forget; needs the agent (which the bug breaks) and outbound 443; a state-changing call each time |
+
+### Decision
+**A** (Samir, 2026-11-26). Every new Rocky 9 VM gets this custom data at Create (portal: Advanced › Custom data).
+The file is tracked as `infra/azure/cloud-init/rocky9-baseline.yaml`:
+
+```yaml
+#cloud-config
+# ADR-034 / ADR-038: mask RHEL's 60-net.rules (rename_device) before the second boot
+bootcmd:
+  - [ln, -sf, /dev/null, /etc/udev/rules.d/60-net.rules]
+```
+
+### Consequences
+- First-boot check, **before any reboot** (VM: SSH as `labadmin`):
+  - `ls -lZ /etc/udev/rules.d/60-net.rules` → link to `/dev/null`; note the SELinux label (ADR-034)
+  - `cloud-init status --long` → `status: done`, exit code 0
+  - `sudo grep -i bootcmd /var/log/cloud-init.log` → the module ran
+- After the first reboot: the ADR-034 check (`eth1` has no IP, `NM_UNMANAGED=1`), as `lab-start.sh` runs it.
+- Microsoft's docs disagree on whether a failing cloud-init script fails provisioning. Expect "succeeded" even if it
+  failed, so the check above is the real test.
+- The file holds only the mask. Splunk OS prep (user, THP, ulimits, firewalld) is done by hand in Phase 2 to learn it,
+  and may move into cloud-init in Phase 6. No secrets ever go into it (it is tracked, and custom data is not
+  encrypted).
+- Changing the file affects only VMs created afterwards. Existing VMs are changed over SSH.
+- `gw-01` keeps its manual mask. Nothing changes there.
+- Closes the ADR-034 TODO (phase 2).
+
+### Sources (verified 2026-11-26 via docs-verifier)
+- Custom data and cloud-init on Azure VMs: <https://learn.microsoft.com/en-us/azure/virtual-machines/custom-data>
+- cloud-init support for Linux VMs: <https://learn.microsoft.com/en-us/azure/virtual-machines/linux/using-cloud-init>
+- cloud-init deep dive (stages, provisioning report): <https://learn.microsoft.com/en-us/azure/virtual-machines/linux/cloud-init-deep-dive>
+- Troubleshoot cloud-init: <https://learn.microsoft.com/en-us/azure/virtual-machines/linux/cloud-init-troubleshooting>
+- Run Command (action) for Linux: <https://learn.microsoft.com/en-us/azure/virtual-machines/linux/run-command>
+- cloud-init modules (`bootcmd`, `runcmd`, `write_files`): <https://docs.cloud-init.io/en/latest/reference/modules.html> (latest docs, 26.2; check `cloud-init --version` on the VM)
+- cloud-init boot stages: <https://docs.cloud-init.io/en/latest/explanation/boot.html>
+- cloud-init CLI (`status --long`): <https://docs.cloud-init.io/en/latest/reference/cli.html>
+- az vm create (`--custom-data`): <https://learn.microsoft.com/en-us/cli/azure/vm?view=azure-cli-latest>
+
+### Related
+- ADRs: ADR-025, ADR-034, ADR-035 · Issues: ISS-016
+
+---
+
+## ADR-039: Splunk VM disk layout: one data disk mounted at /opt/splunk
+
+- **Date:** 2026-11-26 · **Status:** Accepted · **Phase:** 2
+
+### Context
+- The RESF image's OS disk is **10 GiB** (`gw-01`). Policy: Standard SSD only.
+- Splunk 10.6 docs, checked 2026-11-26:
+  - *"Always configure your index storage to use a separate volume from the operating system."* The install volume
+    should sustain at least 800 IOPS (reference hardware).
+  - `minFreeSpace` (server.conf `[diskUsage]`) defaults to **5000 MiB**. It watches *"all partitions that contain
+    splunk indexes"* and the file system holding `$SPLUNK_HOME/var/run/splunk/dispatch`. Below it, *"Indexing is
+    paused"* and *"Incoming data can be lost while indexing is suspended."*
+  - The docs give no install-size figure. The RPM installs to `/opt/splunk` by default.
+- Microsoft docs, checked 2026-11-26:
+  - Automatic root growth at first boot is documented only for Ubuntu. On RHEL-family images it is manual, and it
+    differs with and without LVM. The RESF image's layout isn't verified.
+  - Data disks: `UUID` in `/etc/fstab` and `nofail`. On v6 sizes the first data disk is `/dev/nvme0n2`.
+- Standard SSD prices (Retail Prices API, 2026-11-22): E4 32 GiB $2.40/month, E6 64 GiB $4.80/month.
+
+### Options considered
+| Option | Pros | Cons |
+|---|---|---|
+| **A: OS disk default; one data disk mounted at `/opt/splunk`** | Indexes off the OS volume; no root growth needed; one filesystem for `minFreeSpace`; same pattern for every node; the disk can grow later | Binaries and indexes share one disk (fine at < 1 GB/day) |
+| B: Bigger OS disk (32 GiB) with `/opt/splunk`, data disk for `$SPLUNK_DB` only | The classic production split | Depends on root growth on the RESF image (unverified); two filesystems to watch; a bit more cost |
+| C: Two data disks (`/opt/splunk` and `$SPLUNK_DB`) | Fullest separation; teaches moving `SPLUNK_DB` | More disks, fstab entries and cost for a throwaway VM; little IOPS gain on small Standard SSDs |
+
+### Decision
+**A** (Samir, 2026-11-26), for `splk-sa-01` and as the default for later Splunk nodes.
+- OS disk: image default (10 GiB), Standard SSD, delete with VM.
+- Data disk `disk-splk-sa-01-data`: **64 GiB Standard SSD (E6)**, LUN 0, delete with VM. Tag `role=standalone`.
+- In the guest:
+  - one GPT partition, XFS, mounted at `/opt/splunk` **before** Splunk is installed
+  - `/etc/fstab` by `UUID` with `nofail`
+  - owner `splunk:splunk`
+  - SELinux labels restored after the first mount (`restorecon`)
+
+### Consequences
+- `$SPLUNK_HOME` and `$SPLUNK_DB` (default `$SPLUNK_HOME/var/lib/splunk`) are on one filesystem, so `minFreeSpace`
+  watches one volume. The OS disk keeps only the OS and `/var/log`.
+- If the data disk is missing at boot (`nofail`), `/opt/splunk` is an empty directory and `Splunkd.service` fails to
+  start. That beats writing indexes onto the OS disk. TODO (phase 2): decide at OS prep whether to add
+  `RequiresMountsFor=/opt/splunk` in a `Splunkd.service` drop-in.
+- Cost: $4.80/month while the disk exists (throwaway: deleted with `splk-sa-01`).
+- Small Standard SSDs likely stay below Splunk's 800 IOPS figure. Acceptable for a lab.
+  TODO (phase 2): look up the E6 IOPS/throughput limits and the recommended host caching for the data disk before
+  the build.
+- Growing later: expand the disk in Azure, then the partition and `xfs_growfs`. TODO (phase 2): verify the steps
+  when needed.
+- Indexers (Phase 3–4) start from this pattern. Sizes are decided then.
+
+### Sources (verified 2026-11-26 via docs-verifier)
+- Splunk system requirements (10.6): <https://help.splunk.com/en/splunk-enterprise/administer/install-and-upgrade/10.6/plan-your-splunk-enterprise-installation/system-requirements-for-use-of-splunk-enterprise-on-premises>
+- Splunk reference hardware (10.6): <https://help.splunk.com/en/splunk-enterprise/get-started/deployment-capacity-manual/10.6/performance-reference/reference-hardware>
+- Set limits on disk usage (10.6): <https://help.splunk.com/en/splunk-enterprise/administer/manage-indexers-and-indexer-clusters/10.6/manage-index-storage/set-limits-on-disk-usage>
+- server.conf spec (10.6.1): <https://help.splunk.com/en/splunk-enterprise/administer/admin-manual/10.6/configuration-file-reference/10.6.1-configuration-file-reference/server.conf>
+- Install on Linux (10.6): <https://help.splunk.com/en/splunk-enterprise/administer/install-and-upgrade/10.6/install-splunk-enterprise-on-linux-or-macos/install-on-linux>
+- Expand virtual hard disks on a Linux VM: <https://learn.microsoft.com/en-us/azure/virtual-machines/linux/expand-disks>
+- Attach a data disk (portal), fstab: <https://learn.microsoft.com/en-us/azure/virtual-machines/linux/attach-disk-portal>
+- NVMe on Linux VMs (device names): <https://learn.microsoft.com/en-us/azure/virtual-machines/nvme-linux>
+
+### Related
+- ADRs: ADR-026, ADR-036, ADR-038

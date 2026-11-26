@@ -22,6 +22,7 @@ Problems we hit, why they happened, how we fixed them, and what to remember. New
 | [ISS-015](#iss-015-tailnet-policy-save-rejected-test-placeholder-kept-its-angle-brackets) | 2026-11-23 | 1 | Tailscale (policy file) | Policy save rejected: test placeholder kept its angle brackets | Resolved |
 | [ISS-016](#iss-016-gw-01-vm-agent-unresponsive-after-the-private-ip-change-mana-vf-eth1-got-an-ip) | 2026-11-23 | 1 | Azure VM / MANA / guest networking | `gw-01` agent unresponsive after the private-IP change; MANA VF `eth1` got an IP | Resolved |
 | [ISS-017](#iss-017-auto-shutdown-did-not-fire-on-short-lead-tests) | 2026-11-24 | 1 | Azure Auto-shutdown schedule | Auto-shutdown did not fire on short-lead tests | Resolved |
+| [ISS-018](#iss-018-az-vm-list-usage-currentvalue-is-a-string-so-a-numeric---query-filter-fails) | 2026-11-26 | 2 | az CLI | `az vm list-usage` `currentValue` is a string: numeric `--query` filter fails | Resolved |
 
 > Dates: these seven came up during the 2026-11-20/21 planning sessions; exact day per issue was not recorded.
 
@@ -808,3 +809,42 @@ The time was set back to `0100` with `az resource update ... --set properties.da
 - REST, global schedules: <https://learn.microsoft.com/en-us/rest/api/dtl/global-schedules/create-or-update?view=rest-dtl-2018-09-15> (verified 2026-11-24)
 - VM states and billing: <https://learn.microsoft.com/en-us/azure/virtual-machines/states-billing> (verified 2026-11-24)
 - `az vm` reference (`auto-shutdown --time` is UTC): <https://learn.microsoft.com/en-us/cli/azure/vm> (verified 2026-11-24)
+
+---
+
+## ISS-018: az vm list-usage currentValue is a string, so a numeric --query filter fails
+
+- **Date:** 2026-11-26 · **Phase:** 2 · **Component:** az CLI · **Status:** Resolved
+
+### Symptom
+```
+$ az vm list-usage --location germanywestcentral --subscription "Samir" \
+    --query "[?currentValue > \`0\` || contains(name.value, 'DSv6') || ...]" -o table
+ERROR: The command failed with an unexpected error. Here is the traceback:
+ERROR: '>' not supported between instances of 'str' and 'int'
+```
+
+### Environment
+Laptop (WSL), az CLI 2.86.0. Claude wrote the query (session-start lab check).
+
+### Root cause
+The `currentValue` and `limit` fields come back as **strings** (`"2"`), not numbers. A JMESPath comparison
+between a string and a number (`` `0` ``) raises a Python `TypeError` inside az instead of returning false.
+
+### Fix
+```
+# laptop (WSL): compare as strings, and match names on localName
+az vm list-usage --location germanywestcentral --subscription "Samir" \
+  --query "[?currentValue != '0' || contains(localName, 'DSv6') || contains(localName, 'DSv7')].{name:localName, used:currentValue, limit:limit}" -o table
+```
+
+### Verification
+Returned Dsv6 2 / 10, Total Regional 2 / 33, plus the non-zero rows.
+
+### Lesson
+Check a field's JSON type (`-o json`) before comparing it in `--query`. For numeric comparisons on string fields,
+use `to_number(currentValue) > \`0\``. That variant was not tested here. Related: ISS-013 (JMESPath limits).
+
+### Sources
+- Azure CLI `--query`: <https://learn.microsoft.com/cli/azure/query-azure-cli> (URL to verify)
+- JMESPath `to_number`: <https://jmespath.org/specification.html#to-number> (URL to verify)

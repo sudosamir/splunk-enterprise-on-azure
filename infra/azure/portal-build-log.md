@@ -34,7 +34,40 @@ Planned order:
 7. ~~`gw-01` follow-up: guest fix (ISS-016, ADR-034), Tailscale bootstrap, Auto-shutdown (ADR-027)~~ done, see entry 7.
    Auto-shutdown first trigger verified 2026-11-25 (ISS-017)
 8. NAT gateway `ng-splunklab-gwc` + `pip-ng-splunklab-gwc` on the Splunk subnets (ADR-023): just before the first
-   Splunk VM (Phase 2), because it bills 24/7 from creation
+   Splunk VM (Phase 2), because it bills 24/7 from creation (≈ $36.50/month). Plan (ADR-037):
+   - Before: raise `budget-splunklab-monthly` from €50 to **€100** (Samir, 2026-11-26: Phase 2 fixed costs ≈ $48/month;
+     €100 also covers Phases 3–4). Same thresholds; record it as an update in entry 1.
+   - SKU **StandardV2**; region Germany West Central; RG `rg-splunklab-gwc`.
+   - Outbound IP: **new** StandardV2 public IP `pip-ng-splunklab-gwc`. Read the portal's price for it: **stop** if it
+     is clearly above $0.005/h, or if policy denies StandardV2.
+   - Subnets: `snet-mgmt`, `snet-idx`, `snet-search`, `snet-ingest`. **Not** `snet-access`.
+   - Flow logs off; idle timeout default; tags `role=network` on both resources.
+   - Click-by-click steps and the exact tab names: written at build time (📸 before Create).
+   - Verify with read-only `az network nat gateway show` / `az network vnet subnet list`, using queries that print
+     names only, never resource IDs (they contain the subscription ID).
+9. `splk-sa-01` (ADR-036, ADR-038, ADR-039): same choices as `gw-01` (entry 6) except:
+   - Basics: name `splk-sa-01`; image `resf:rockylinux-x86_64:9-base` (record the exact version).
+   - Disks:
+     - OS disk: image default, Standard SSD.
+     - New data disk `disk-splk-sa-01-data`: 64 GiB Standard SSD, LUN 0, delete with VM. Host caching: TODO
+       (phase 2), look it up before the build.
+   - Networking: `snet-search`; public IP **None**; NIC NSG None.
+   - Management: Auto-shutdown on at Create (01:00, UTC+4, email 30 min before; ADR-027).
+   - Monitoring: boot diagnostics on.
+   - Advanced: Custom data = [`cloud-init/rocky9-baseline.yaml`](cloud-init/rocky9-baseline.yaml), pasted as is.
+   - Tags: `role=standalone`, "All resources selected".
+   - Cost: $0.121/h while running; disks ≈ $6/month while they exist.
+10. `splk-sa-01` first boot (SSH as `labadmin` via the tailnet; NSG `Allow-SSH-From-Gw` already covers `snet-search`):
+    - Samir adds a `Host splk-sa-01` entry to `~/.ssh/config` (ADR-035).
+    - **Before any reboot**, run the ADR-038 checks. Also record:
+      - `cloud-init --version`
+      - `lsblk -f` and `df -h` (root layout, LVM or not)
+      - `ls -l /dev/disk/azure/` (azure-vm-utils present?)
+    - Then set the static IP **10.10.3.21** on the NIC. Azure deallocates and starts the VM: that boot is the
+      second-boot test of the mask. Run the ADR-034 check, and confirm agent Ready and the DNS record → 10.10.3.21.
+    - End the session with `scripts/lab-stop.sh`.
+    - Data disk mount, OS prep and the Splunk install follow (runbook `splunk-install-rocky.md`, written while doing
+      it).
 
 Re-check 2026-11-24 (laptop WSL, read-only `az`), all as logged: VNet, subnets and NSG associations (entries 3–4), all
 custom NSG rules (4), DNS link and `gw-01` record (5), `gw-01`'s size, NIC and `pip-gw-01` settings (6), the Auto-shutdown
