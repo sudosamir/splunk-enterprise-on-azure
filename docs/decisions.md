@@ -45,6 +45,11 @@ Source URLs were opened and checked on 2026-11-21 unless marked otherwise.
 | [ADR-037](#adr-037-nat-gateway-sku-standardv2) | NAT gateway SKU: StandardV2 | 2026-11-26 | Accepted | 2 |
 | [ADR-038](#adr-038-applying-the-adr-034-mask-at-vm-creation-cloud-init-bootcmd-in-custom-data) | Applying the ADR-034 mask at VM creation: cloud-init bootcmd in custom data | 2026-11-26 | Accepted | 2 |
 | [ADR-039](#adr-039-splunk-vm-disk-layout-one-data-disk-mounted-at-optsplunk) | Splunk VM disk layout: one data disk mounted at /opt/splunk | 2026-11-26 | Accepted | 2 |
+| [ADR-040](#adr-040-splunkdservice-customizations-one-systemd-drop-in) | Splunkd.service customizations: one systemd drop-in | 2026-11-26 | Accepted | 2 |
+| [ADR-041](#adr-041-thp-off-via-systemd-tmpfiles) | THP off via systemd-tmpfiles | 2026-11-26 | Accepted | 2 |
+| [ADR-042](#adr-042-time-sync-keep-the-phc-refclock-allow-clock-steps-at-any-time) | Time sync: keep the PHC refclock, allow clock steps at any time | 2026-11-26 | Accepted | 2 |
+| [ADR-043](#adr-043-splunk-service-account-system-user-with-home-optsplunk) | Splunk service account: system user with home /opt/splunk | 2026-11-26 | Accepted | 2 |
+| [ADR-044](#adr-044-host-firewall-firewalld-on-every-splunk-node-zone-trimmed-to-ssh) | Host firewall: firewalld on every Splunk node, zone trimmed to ssh | 2026-11-26 | Accepted | 2 |
 
 ---
 
@@ -234,6 +239,7 @@ Avoid paid third-party Rocky images.
 - Clarified 2026-11-22: "official" means **Rocky's own build** (RESF). Microsoft's *Azure-endorsed* Rocky publisher is
   CIQ; the CIQ images were considered in ADR-025.
 - SELinux enforcing and firewalld are on by default. Plan the Splunk ports in firewalld as well as in the NSGs.
+  (Corrected 2026-11-26 in ADR-044: the RESF Azure image doesn't ship firewalld; it is installed on every Splunk node.)
 - Marketplace listing details (title, price, Gen2) could not be fetched automatically; confirm in the portal.
 
 ### Sources
@@ -968,7 +974,8 @@ private DNS zones have no abbreviation (use the DNS domain name).
   - Confirm the image publisher: Microsoft's Rocky page lists CIQ; [ADR-006](#adr-006-os-rocky-linux-9-official-image)
     says the official RESF image.
 - `snet-access` stays free of a NAT gateway (KB 1314: Azure NAT Gateway is a *"Hard NAT"*), as in ADR-023.
-- firewalld on each host must open the same ports. Egress filtering is revisited in Phase 6.
+- firewalld on each host must open the same ports. Egress filtering is revisited in Phase 6. (The RESF Azure image
+  doesn't ship firewalld: installed on every Splunk node per ADR-044.)
 - The portal shows two ⚠ warnings on `Deny-VNet-Inbound` (AzureLoadBalancer, VNet access). Decided at build time
   (2026-11-21) to keep the rule set as is: only load balancer health probes are affected and the lab has no load
   balancer. Details: [`network.md`](architecture/network.md#nsg-rule-matrix).
@@ -1869,8 +1876,8 @@ bootcmd:
 - `$SPLUNK_HOME` and `$SPLUNK_DB` (default `$SPLUNK_HOME/var/lib/splunk`) are on one filesystem, so `minFreeSpace`
   watches one volume. The OS disk keeps only the OS and `/var/log`.
 - If the data disk is missing at boot (`nofail`), `/opt/splunk` is an empty directory and `Splunkd.service` fails to
-  start. That beats writing indexes onto the OS disk. TODO (phase 2): decide at OS prep whether to add
-  `RequiresMountsFor=/opt/splunk` in a `Splunkd.service` drop-in.
+  start. That beats writing indexes onto the OS disk. Decided 2026-11-26 in ADR-040: a `Splunkd.service` drop-in
+  with `RequiresMountsFor=/opt/splunk`, so systemd doesn't start splunkd at all without the mount.
 - Cost: $4.80/month while the disk exists (throwaway: deleted with `splk-sa-01`).
 - Small Standard SSDs stay below Splunk's 800 IOPS figure. Acceptable for a lab. Looked up 2026-11-26 (session 11, via
   docs-verifier):
@@ -1902,4 +1909,304 @@ bootcmd:
 - NVMe on Linux VMs (device names): <https://learn.microsoft.com/en-us/azure/virtual-machines/nvme-linux>
 
 ### Related
-- ADRs: ADR-026, ADR-036, ADR-038
+- ADRs: ADR-026, ADR-036, ADR-038, ADR-040
+
+## ADR-040: Splunkd.service customizations: one systemd drop-in
+
+- **Date:** 2026-11-26 · **Status:** Accepted · **Phase:** 2
+
+### Context
+- Splunk 10.6 `enable boot-start -systemd-managed 1 -user splunk` writes `/etc/systemd/system/Splunkd.service`:
+  - `[Unit]`: only `After=network-online.target` and `Wants=network-online.target`.
+  - `[Service]`: `LimitNOFILE=65536`, `LimitRTPRIO=99`, `MemoryMax=…`. No `LimitNPROC`, `LimitDATA`, `LimitFSIZE` or
+    `TasksMax`.
+  - The page says to change limits by updating the unit file, and that disabling and re-enabling boot-start writes it
+    again (its own way to change `MemoryMax`). It doesn't mention drop-ins. Required properties must not change; no
+    `RemainAfterExit=yes` or `ExecStop`.
+- Splunk 10.6 ulimit minimums: open files 64000, user processes 16000, file size unlimited; data segment = the most
+  RAM Splunk may use. Under systemd: `LimitNOFILE`, `LimitNPROC`, `LimitDATA`, `LimitFSIZE=infinity`, and `TasksMax`
+  aligned with `LimitNPROC`. splunkd reports its ulimits in `splunkd.log` at every start.
+- systemd 252:
+  - Unset limits fall back to `DefaultLimit*` in systemd-system.conf. Upstream documents `DefaultTasksMax` as 15% of a
+    kernel limit, but `splk-sa-01` (Rocky 9.9, 8 GB, read 2026-11-26) shows `DefaultLimitNPROC=30359`,
+    `DefaultTasksMax=48574` (80% of `kernel.threads-max` 60718) and `DefaultLimitNOFILE=524288` (hard). So RHEL 9's
+    defaults are already above Splunk's 16000; upstream's 15% would give about 9100 here.
+  - `RequiresMountsFor=` adds `Requires=` + `After=` on the mount units for the path. Shutdown uses the reverse order;
+    a unit whose required unit failed is not started.
+  - `nofail` (ADR-039): the mount is only *wanted* by `local-fs.target` and not ordered before it. With the generated
+    unit, nothing orders `Splunkd.service` against `/opt/splunk` (inference from the two pages).
+  - Drop-ins (`<unit>.d/*.conf`) are parsed after the main unit and take precedence. They are separate files, so a
+    rewrite of the main unit leaves them in place (inference).
+  - fstab alternative: `x-systemd.required-by=` (no ordering; drops the automatic `local-fs.target` dependencies) plus
+    `x-systemd.before=`.
+
+### Options considered
+| Option | Pros | Cons |
+|---|---|---|
+| **A: one drop-in `Splunkd.service.d/lab-splunkd.conf`** | systemd's documented override mechanism; survives boot-start re-runs; one small file, kept in the repo; `systemctl cat` shows it | Splunk's page says "update the unit file" and doesn't mention drop-ins; one more file to know about |
+| B: edit the generated `Splunkd.service` | What the Splunk page literally says | Lost silently when boot-start is re-enabled (and possibly on upgrade); our edits mixed into Splunk's file |
+| C: fstab `x-systemd.required-by=` + `x-systemd.before=`, limits in a drop-in | The mount owns the dependency | Two files; a Splunk unit name in fstab; drops the automatic `local-fs.target` dependencies; no gain |
+| D: leave the defaults | Nothing to maintain | No ordering against the mount (shutdown can unmount under a running splunkd); limits depend on distro defaults (RHEL 9 above 16000, upstream's 15% below) |
+
+### Decision
+**A** (Samir, 2026-11-26), for `splk-sa-01` and as the default for every Splunk Enterprise node with the ADR-039 disk
+layout. Repo copy: [`splunk/install/systemd/Splunkd.service.d/lab-splunkd.conf`](../splunk/install/systemd/Splunkd.service.d/lab-splunkd.conf).
+
+```ini
+# splk-sa-01: /etc/systemd/system/Splunkd.service.d/lab-splunkd.conf
+[Unit]
+RequiresMountsFor=/opt/splunk
+
+[Service]
+LimitNPROC=16000
+TasksMax=16000
+LimitFSIZE=infinity
+```
+- Only adds settings; none of Splunk's required properties change.
+- `LimitNPROC`/`TasksMax` are pinned at Splunk's 16000 **on purpose** (Samir, 2026-11-26), although RHEL 9's defaults
+  on an 8 GB node are higher (30359 / 48574): the file states what Splunk gets, independent of distro defaults. No
+  practical effect on a 2-vCPU node.
+- `LimitNOFILE`: the generated 65536 is above 64000, so it isn't repeated.
+- `LimitDATA`: not set; the generated `MemoryMax` caps memory. Check the effective value after the install.
+
+### Consequences
+- Created right after `enable boot-start` (runbook section 3), then `systemctl daemon-reload`.
+- Verify: `systemctl cat Splunkd` (unit + drop-in);
+  `systemctl show Splunkd -p RequiresMountsFor -p LimitNPROC -p TasksMax -p LimitNOFILE -p LimitFSIZE -p LimitDATA`;
+  the ulimit lines in `splunkd.log` after the first start.
+- Boot without the data disk: the mount fails, so `Splunkd.service` is not started (dependency failure). This closes
+  the ADR-039 TODO. How long systemd waits for a missing device (`x-systemd.device-timeout=`) isn't stated on the v252
+  pages: not verified.
+- Shutdown: splunkd stops before `/opt/splunk` is unmounted.
+- After any boot-start re-run or upgrade: check that `systemctl cat Splunkd` still shows the drop-in and that the
+  generated `LimitNOFILE` is still ≥ 64000.
+- TODO (phase 2): decide the same for the Universal Forwarder when we install one (its own unit and path).
+
+### Sources (verified 2026-11-26 via docs-verifier)
+- Splunk 10.6, run as a systemd service (page updated 2026-09-09): <https://help.splunk.com/en/splunk-enterprise/administer/admin-manual/10.6/start-splunk-enterprise-and-perform-initial-tasks/run-splunk-enterprise-as-a-systemd-service>
+- Splunk 10.6 system requirements (ulimits): <https://help.splunk.com/en/splunk-enterprise/get-started/install-and-upgrade/10.6/plan-your-splunk-enterprise-installation/system-requirements-for-use-of-splunk-enterprise-on-premises>
+- Splunk 10.6, ulimit errors in splunkd.log: <https://help.splunk.com/en/splunk-enterprise/administer/troubleshoot/10.6/system-administration-problems/i-get-errors-about-ulimit-in-splunkd.log>
+- Splunk 10.6, upgrade on UNIX (unit file not mentioned): <https://help.splunk.com/en/splunk-enterprise/administer/install-and-upgrade/10.6/upgrade-or-migrate-splunk-enterprise/upgrade-on-unix>
+- systemd 252: [systemd.unit(5)](https://www.freedesktop.org/software/systemd/man/252/systemd.unit.html),
+  [systemd.mount(5)](https://www.freedesktop.org/software/systemd/man/252/systemd.mount.html),
+  [systemd.exec(5)](https://www.freedesktop.org/software/systemd/man/252/systemd.exec.html),
+  [systemd-system.conf(5)](https://www.freedesktop.org/software/systemd/man/252/systemd-system.conf.html),
+  [systemd.resource-control(5)](https://www.freedesktop.org/software/systemd/man/252/systemd.resource-control.html),
+  [systemctl(1)](https://www.freedesktop.org/software/systemd/man/252/systemctl.html)
+
+### Related
+- ADRs: ADR-005, ADR-006, ADR-036, ADR-039 · Issues: none
+
+## ADR-041: THP off via systemd-tmpfiles
+
+- **Date:** 2026-11-26 · **Status:** Accepted · **Phase:** 2
+
+### Context
+- Splunk 10.6 known issue: *"Either combination of having THP or direct memory compaction turned on can severely
+  degrade performance."* *"Where possible, turn off THP…"* for all machines that run Splunk software. No method given.
+- `splk-sa-01` (Rocky 9.9, kernel 5.14.0-741.el9_9, read 2026-11-26): `enabled [always]`, `defrag [madvise]` (RHEL
+  default), no `transparent_hugepage=` on the kernel line, **tuned not installed**.
+- Kernel doc (transhuge): the `transparent_hugepage=` boot argument sets only `enabled`; there is none for `defrag`.
+  Changes "only affect future behavior". khugepaged "will be automatically shutdown" with `never`. Newer kernels
+  (current doc) can still collapse pages through `MADV_COLLAPSE` even with every control at `never`; whether this RHEL
+  kernel has that backported is not verified.
+- tmpfiles.d(5) v252: type `w` = *"Write the argument parameter to a file, if the file exists"*; `--create` acts on
+  it; the man page uses it on `/proc/sys/…`. Upstream `systemd-tmpfiles-setup.service` (v252) runs
+  `--create --remove --boot` before `sysinit.target`; services with default dependencies start after `sysinit.target`.
+- TuneD: `[vm] transparent_hugepages` and `transparent_hugepage.defrag`; it ignores its `enabled` value when the kernel
+  line sets one, but can still change `defrag`.
+- Red Hat's own RHEL 9 guidance: not verified (docs.redhat.com returned 403).
+- The 9.x video course Samir took uses a SysV init script copied from Couchbase's docs: same two knobs, legacy
+  mechanism (Debian `update-rc.d`, ordered before Couchbase, not Splunk).
+
+### Options considered
+| Option | Pros | Cons |
+|---|---|---|
+| **A: tmpfiles.d file with two `w` lines** | Both knobs Splunk names; no reboot, no package; applied before every normal service at boot; declarative, one file in the repo | Generic systemd mechanism, not a THP-specific vendor instruction; switches at early boot, not from kernel start (irrelevant for splunkd) |
+| B: kernel argument `transparent_hugepage=never` (grubby) | Kernel-level from the first instant; TuneD can't override it; khugepaged stops | `enabled` only (`defrag` stays `madvise`); needs a reboot; inheritance by new kernels unverified |
+| C: custom TuneD profile | Red Hat's tuning framework; both knobs; no reboot | Adds a package and a daemon the image doesn't ship; `virtual-guest` changes other sysctls; start order vs Splunkd not guaranteed |
+| D: oneshot systemd unit (or the course's SysV script) | Both knobs; explicit `Before=` ordering | Custom code where a declarative line does the same |
+
+### Decision
+**A** (Samir, 2026-11-26), for every Splunk Enterprise node. Repo copy:
+[`splunk/install/tmpfiles.d/lab-thp.conf`](../splunk/install/tmpfiles.d/lab-thp.conf).
+
+```
+# splk-sa-01: /etc/tmpfiles.d/lab-thp.conf   (root:root, 0644)
+w      /sys/kernel/mm/transparent_hugepage/enabled  -    -    -     -   never
+w      /sys/kernel/mm/transparent_hugepage/defrag   -    -    -     -   never
+```
+
+### Consequences
+- Applied on `splk-sa-01` 2026-11-26 with `sudo systemd-tmpfiles --create /etc/tmpfiles.d/lab-thp.conf`: both files
+  show `[never]`. Reboot test passed the same day (boot 4): both still `[never]`.
+- THP must be off before splunkd starts (only future allocations change); boot order guarantees it.
+- After the install, look for a THP line in `splunkd.log` (that splunkd logs it is only community-reported).
+- If tuned is ever installed, re-check `defrag`: a profile can change it.
+- TODO (phase 2): decide for a Linux Universal Forwarder host when we install one (Splunk says "all machines that run
+  Splunk software").
+
+### Sources (verified 2026-11-26 via docs-verifier)
+- Splunk 10.6, THP known issue: <https://help.splunk.com/en/splunk-enterprise/release-notes-and-updates/release-notes/10.6/known-issues-for-this-release/transparent-huge-memory-pages-and-splunk-performance>
+- Kernel transhuge: <https://www.kernel.org/doc/html/v5.14/admin-guide/mm/transhuge.html> (5.14),
+  <https://docs.kernel.org/admin-guide/mm/transhuge.html> (current)
+- systemd 252: [tmpfiles.d(5)](https://www.freedesktop.org/software/systemd/man/252/tmpfiles.d.html),
+  [systemd-tmpfiles(8)](https://www.freedesktop.org/software/systemd/man/252/systemd-tmpfiles.html),
+  [systemd.service(5)](https://www.freedesktop.org/software/systemd/man/252/systemd.service.html),
+  [systemd.special(7)](https://www.freedesktop.org/software/systemd/man/252/systemd.special.html),
+  [bootup(7)](https://www.freedesktop.org/software/systemd/man/252/bootup.html),
+  [systemd-tmpfiles-setup.service (v252 source)](https://raw.githubusercontent.com/systemd/systemd/v252/units/systemd-tmpfiles-setup.service)
+- TuneD manual: <https://tuned-project.org/docs/manual.html>; vm plugin source:
+  <https://github.com/redhat-performance/tuned/blob/master/tuned/plugins/plugin_vm.py>
+
+### Related
+- ADRs: ADR-005, ADR-006, ADR-040 · Issues: none
+
+## ADR-042: Time sync: keep the PHC refclock, allow clock steps at any time
+
+- **Date:** 2026-11-26 · **Status:** Accepted · **Phase:** 2
+
+### Context
+- Splunk 10.6 (indexer cluster, distributed search, SHC requirement pages): *"It is important that you synchronize the
+  system clocks on all machines… For most environments, Network Time Protocol (NTP) is the best approach."* Nothing
+  specific to a standalone instance; needed from Phase 3 anyway.
+- Microsoft (Azure time sync for Linux): chrony with `refclock PHC /dev/ptp_hyperv poll 3 dpoll -2 offset 0 stratum 2`
+  (always the `/dev/ptp_hyperv` symlink) and `makestep 1.0 -1`.
+- `splk-sa-01` (RESF image, chrony 4.8, read 2026-11-26): the refclock line is **already there**; `/dev/ptp_hyperv →
+  ptp0`, `clock_name` `hyperv`; `#* PHC0` selected; the Rocky NTP pool as extra sources; `makestep 1.0 3`.
+- chrony 4.8 docs: `makestep` steps *"only if there were no more clock updates since chronyd was started than the
+  specified limit. A negative value disables the limit."* Caution: it is *"desirable to step the system clock only on
+  boot, before starting programs that rely on time advancing monotonically"*.
+
+### Options considered
+| Option | Pros | Cons |
+|---|---|---|
+| **A: keep the image's config, change `makestep 1.0 3` → `makestep 1.0 -1`** | The platform vendor's guidance for Azure; a large offset after host maintenance is corrected at once, so Splunk timestamps aren't skewed while chrony catches up | Edits a distro file; a step can move time backwards (chrony's caution) |
+| B: keep the image as is | No change | After the first updates, offsets are only slewed (corrected gradually) |
+
+### Decision
+**A** (Samir, 2026-11-26), for every lab VM that runs Splunk. `/etc/chrony.conf` is edited in place with a dated backup
+(`/etc/chrony.conf.bak-YYYY-MM-DD`); the PHC refclock and pool lines stay as the image ships them.
+
+### Consequences
+- Backward steps: as Claude understands Azure maintenance (not re-verified this session), the usual cause of a > 1 s
+  offset is the VM being paused, which leaves the guest clock behind, so the step goes forward. A backward step needs
+  the clock > 1 s ahead (rare).
+- The pool sources need outbound UDP 123 through the NAT gateway (ADR-023); it works (`reach 377`).
+- Check: `chronyc sources` (`#* PHC0`), `chronyc tracking` (`Reference ID … PHC0`, `Leap status : Normal`).
+- Applied on `splk-sa-01` 2026-11-26: `diff` shows only line 13 changed. Right after `systemctl restart chronyd` an
+  internet server was selected first (`#? PHC0`, `Reach 3`: too few samples yet); after the reboot test `#* PHC0`,
+  `Reach 377`.
+
+### Sources (verified 2026-11-26 via docs-verifier)
+- Azure time sync for Linux VMs: <https://learn.microsoft.com/en-us/azure/virtual-machines/linux/time-sync>
+- chrony 4.8: [chrony.conf(5)](https://chrony-project.org/doc/4.8/chrony.conf.html),
+  [chronyc(1)](https://chrony-project.org/doc/4.8/chronyc.html)
+- Splunk 10.6 clock sync: [indexer cluster requirements](https://help.splunk.com/en/splunk-enterprise/administer/manage-indexers-and-indexer-clusters/10.6/deploy-the-indexer-cluster/system-requirements-and-other-deployment-considerations-for-indexer-clusters),
+  [distributed search requirements](https://help.splunk.com/en/splunk-enterprise/administer/distributed-search/10.6/deploy-distributed-search/system-requirements-and-other-deployment-considerations-for-distributed-search),
+  [SHC requirements](https://help.splunk.com/en/splunk-enterprise/administer/distributed-search/10.6/deploy-search-head-clustering/system-requirements-and-other-deployment-considerations-for-search-head-clusters)
+
+### Related
+- ADRs: ADR-023, ADR-025, ADR-036 · Issues: none
+
+## ADR-043: Splunk service account: system user with home /opt/splunk
+
+- **Date:** 2026-11-26 · **Status:** Accepted · **Phase:** 2
+
+### Context
+- Splunk 10.6: running as root is deprecated since 10.0.0 and blocked by default since 10.2. Install on Linux (tar
+  section): *"Splunk Enterprise does not create the splunk user"*; create it before installing. Non-root page: bare
+  `groupadd splunk` / `useradd splunk`, then install, *"Do not start Splunk Enterprise yet"*, `chown -R splunk:splunk
+  $SPLUNK_HOME`, start. systemd page: `-user`/`-group` are "optional but recommended".
+- Not documented in 10.6: whether the RPM creates the user, account type, home directory, login shell.
+- Rocky 9 `/etc/login.defs` on `splk-sa-01`: `SYS_UID_MIN 201`, `SYS_UID_MAX 999`, `USERGROUPS_ENAB yes`, so `useradd`
+  also creates a same-name group and a bare `useradd` after `groupadd` would clash (inference, not tested).
+
+### Options considered
+| Option | Pros | Cons |
+|---|---|---|
+| **A: system account, home `/opt/splunk`, bash** | Service account (system UID, no password aging, locked password, no SSH key); `sudo -iu splunk` for admin work; CLI dotfiles stay with Splunk on the data disk; no stray `/home/splunk` | Home = `$SPLUNK_HOME` mixes a few dotfiles into Splunk's tree |
+| B: Splunk's page literally (`groupadd` + `useradd -g splunk splunk`) | Closest to the doc | Regular UID and password aging for a service account; needs `-g` on RHEL |
+| C: system account with `/sbin/nologin` | Most locked down; `sudo -u splunk <cmd>` still works | No `sudo -iu splunk` shell; every CLI call needs the prefix |
+
+### Decision
+**A** (Samir, 2026-11-26), for every Splunk Enterprise node. These are lab choices, not Splunk guidance.
+```bash
+# <vm-name>: before the RPM install
+sudo useradd --system --user-group --home-dir /opt/splunk --no-create-home \
+  --shell /bin/bash --comment "Splunk Enterprise" splunk
+```
+
+### Consequences
+- `splk-sa-01` (2026-11-26): `uid=994(splunk) gid=993(splunk)`, home `/opt/splunk`, `/bin/bash`, `passwd -S` → `LK`,
+  aging `-1`.
+- `chown -R splunk:splunk /opt/splunk` comes after the RPM install and before the first start (runbook section 3).
+  Before installing, `rpm -qp --scripts <rpm>` shows whether the RPM's scriptlets touch the user.
+- UIDs/GIDs can differ per node (assigned from the system range at creation). Fine without shared storage; revisit if
+  that changes.
+- TODO (phase 6): `/sbin/nologin` as a hardening candidate.
+
+### Sources (verified 2026-11-26 via docs-verifier)
+- Install on Linux (10.6): <https://help.splunk.com/en/splunk-enterprise/administer/install-and-upgrade/10.6/install-splunk-enterprise-on-linux-or-macos/install-on-linux>
+- Run as a different or non-root user (10.6): <https://help.splunk.com/en/splunk-enterprise/administer/install-and-upgrade/10.6/install-splunk-enterprise-on-linux-or-macos/run-splunk-enterprise-as-a-different-or-non-root-user>
+- Run as a systemd service (10.6): <https://help.splunk.com/en/splunk-enterprise/administer/admin-manual/10.6/start-splunk-enterprise-and-perform-initial-tasks/run-splunk-enterprise-as-a-systemd-service>
+- Deprecated features (10.6): <https://help.splunk.com/en/splunk-enterprise/release-notes-and-updates/release-notes/10.6/deprecated-features>
+- About upgrading to 10.6: <https://help.splunk.com/en/splunk-enterprise/administer/install-and-upgrade/10.6/upgrade-or-migrate-splunk-enterprise/about-upgrading-to-10.6-read-this-first>
+
+### Related
+- ADRs: ADR-039, ADR-040 · Issues: none
+
+## ADR-044: Host firewall: firewalld on every Splunk node, zone trimmed to ssh
+
+- **Date:** 2026-11-26 · **Status:** Accepted · **Phase:** 2
+
+### Context
+- ADR-006, ADR-024 and `network.md` assumed Rocky 9 ships firewalld enabled. **The RESF Azure image doesn't ship it**
+  (`rpm -q firewalld` on `splk-sa-01`, 2026-11-26).
+- NSGs filter at the subnet edge (ADR-024). Tailnet traffic arrives SNATed from `gw-01` 10.10.5.10 (ADR-028), so an NSG
+  sees one trusted source for every tailnet device.
+- Installed on `splk-sa-01`: firewalld 1.3.4 (el9_8) with nftables. Default zone `public`: services `cockpit
+  dhcpv6-client ssh`. cockpit is **not installed** (port 9090 open, nothing listening); the VNet is IPv4-only; firewalld
+  has no predefined Splunk service.
+- The Azure VM agent stayed `Ready` after firewalld started (outbound connections and their replies are allowed).
+
+### Options considered
+| Option | Pros | Cons |
+|---|---|---|
+| **A: firewalld on every Splunk node** | Defense in depth (subnet edge + host); only deliberately opened ports reachable, whatever Splunk listens on; matches the plan in ADR-006/024; travels with the host | A package install per node; every port opened in two places (two layers to debug) |
+| B: NSGs only | One place per port | No host-level filter for traffic an NSG lets through; leaves the ADR-024 plan |
+| C: defer to Phase 6 | Fewer moving parts now | Retrofitting about 10 nodes later; "worked without a firewall, breaks with it" arrives late |
+
+Zone sub-choice: **trim `public` to `ssh`** (least privilege; nothing exposed silently if a package later pulls in
+cockpit) vs keep the RHEL default.
+
+### Decision
+**A, with the zone trimmed to `ssh`** (Samir, 2026-11-26), for every Splunk node. `gw-01` (not a Splunk node) is out
+of scope.
+```bash
+# <vm-name>: install, check offline BEFORE starting (ssh must be listed), start, trim
+sudo dnf install -y firewalld
+sudo firewall-offline-cmd --list-all
+sudo systemctl enable --now firewalld
+sudo firewall-cmd --permanent --zone=public --remove-service=cockpit --remove-service=dhcpv6-client
+sudo firewall-cmd --reload
+```
+
+### Consequences
+- `splk-sa-01` (2026-11-26): `public (active)`, `interfaces: eth0`, services `ssh`; survived the reboot test (boot 4).
+- Every Splunk port is opened in firewalld **and** the NSG; `network.md`'s port table has a firewalld column. Port 8000
+  for the standalone is opened at install (runbook section 3). TODO (phase 2): custom firewalld service files vs
+  `--add-port`, decided at that first port.
+- TODO (phase 2): after the install, check with `ss -tlnp` which ports and interfaces splunkd really listens on.
+- Lockout safety: always check the zone offline before starting firewalld; break-glass is the Azure serial console.
+- Re-add `dhcpv6-client` if the VNet ever gets IPv6.
+- `gw-01`: Tailscale forwarding and firewalld interact (masquerade, Tailscale KB 1019); decide in Phase 6 if ever.
+- TODO (phase 6): automate the install (cloud-init or Terraform).
+
+### Sources
+- Observed on `splk-sa-01` 2026-11-26 (outputs in the session 12 journal and runbook section 2).
+- firewalld documentation: <https://firewalld.org/documentation/> (URL to verify)
+- Azure serial console for Linux: <https://learn.microsoft.com/en-us/troubleshoot/azure/virtual-machines/linux/serial-console-linux> (URL to verify)
+
+### Related
+- ADRs: ADR-006, ADR-024, ADR-028, ADR-036 · Issues: none

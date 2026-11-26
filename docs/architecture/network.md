@@ -66,21 +66,22 @@ flowchart LR
 
 ## Ports and flows
 Conventional defaults. **Verify each against 10.6 docs when implementing** and record the source here.
-| Port | Proto | From → To | Purpose | Phase | Verified |
-|---|---|---|---|---|---|
-| 22 | TCP | tailnet (laptop) → all VMs; NSGs see source `gw-01` 10.10.5.10 (SNAT) | SSH (key auth only) | 1 | ADR-024 |
-| ICMP | ICMP | tailnet (laptop) → Splunk VMs; source `gw-01` (SNAT) | ping/traceroute for troubleshooting | 1 | ADR-024 |
-| 8000 | TCP | tailnet → search heads, MC (and standalone) | Splunk Web | 2 | TODO (phase 2) |
-| 8089 | TCP | SH → peers; CM ↔ peers/SHs; DS ← clients; MC → all; LM ← peers | splunkd management/REST | 2–5 | TODO (phase 3) |
-| 9997 | TCP | UFs/HF → indexers | S2S forwarding (convention) | 2–3 | TODO (phase 2) |
-| 9887 | TCP | peer ↔ peer | Indexer cluster replication (configurable) | 4 | TODO (phase 4) |
-| TBD | TCP | SHC member ↔ member | SHC replication (choose in Phase 5) | 5 | TODO (phase 5) |
-| 8088 | TCP | sources → HF or indexers | HEC (location TBD) | 2–3 | TODO (phase 2) |
-| 8191 (+ local KV store ports) | TCP | SHC members ↔ members | KV store. 10.6 uses PostgreSQL; the `[kvstore] port` default is still 8191 and newer KV store versions also use 5432–5435, 6432, 8008, 2379, 2380. Which ones must be reachable between nodes is **unverified** | 2/5 | TODO (phase 5) |
-| 514 or high port | TCP preferred / UDP | appliances → syslog server on HF | Syslog (Splunk 10.6: use a syslog server; TCP where possible) | 3 | TODO (phase 3) |
-| 443 out, 3478/UDP out, 41641/UDP in | | `gw-01` ↔ internet | Tailscale control plane, DERP, STUN; 41641 in for direct connections | 1 | Tailscale KB 1082, ADR-024 |
+| Port | Proto | From → To | Purpose | Phase | Verified | firewalld (ADR-044) |
+|---|---|---|---|---|---|---|
+| 22 | TCP | tailnet (laptop) → all VMs; NSGs see source `gw-01` 10.10.5.10 (SNAT) | SSH (key auth only) | 1 | ADR-024 | `ssh` service (the only one in `public`) |
+| ICMP | ICMP | tailnet (laptop) → Splunk VMs; source `gw-01` (SNAT) | ping/traceroute for troubleshooting | 1 | ADR-024 | allowed (zone has no `icmp-blocks`); ping not re-tested with firewalld running (TODO (phase 2)) |
+| 8000 | TCP | tailnet → search heads, MC (and standalone) | Splunk Web | 2 | TODO (phase 2) | TODO (phase 2): open at install |
+| 8089 | TCP | SH → peers; CM ↔ peers/SHs; DS ← clients; MC → all; LM ← peers | splunkd management/REST | 2–5 | TODO (phase 3) | TODO (phase 3) |
+| 9997 | TCP | UFs/HF → indexers | S2S forwarding (convention) | 2–3 | TODO (phase 2) | TODO (phase 2) |
+| 9887 | TCP | peer ↔ peer | Indexer cluster replication (configurable) | 4 | TODO (phase 4) | TODO (phase 4) |
+| TBD | TCP | SHC member ↔ member | SHC replication (choose in Phase 5) | 5 | TODO (phase 5) | TODO (phase 5) |
+| 8088 | TCP | sources → HF or indexers | HEC (location TBD) | 2–3 | TODO (phase 2) | TODO (phase 2) |
+| 8191 (+ local KV store ports) | TCP | SHC members ↔ members | KV store. 10.6 uses PostgreSQL; the `[kvstore] port` default is still 8191 and newer KV store versions also use 5432–5435, 6432, 8008, 2379, 2380. Which ones must be reachable between nodes is **unverified** | 2/5 | TODO (phase 5) | TODO (phase 5) |
+| 514 or high port | TCP preferred / UDP | appliances → syslog server on HF | Syslog (Splunk 10.6: use a syslog server; TCP where possible) | 3 | TODO (phase 3) | TODO (phase 3) |
+| 443 out, 3478/UDP out, 41641/UDP in | | `gw-01` ↔ internet | Tailscale control plane, DERP, STUN; 41641 in for direct connections | 1 | Tailscale KB 1082, ADR-024 | n/a (`gw-01` has no firewalld) |
 
-Remember the **host firewall** too: Rocky 9 ships with firewalld enabled. Open the same ports there as in the NSGs.
+Remember the **host firewall** too: the RESF Azure image doesn't ship firewalld, so every Splunk node gets it, with
+the `public` zone trimmed to `ssh` (ADR-044). Open each Splunk port in firewalld **and** in the NSG.
 
 ## NSG rule matrix
 Decided in [ADR-024](../decisions.md#adr-024-nsg-baseline-and-gw-01-inbound-access). Design rules:

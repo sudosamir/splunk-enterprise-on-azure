@@ -119,9 +119,15 @@
       "WebFetch(domain:firewalld.org)",
       "WebFetch(domain:git-scm.com)",
       "WebFetch(domain:docs.github.com)",
-      "WebFetch(domain:jmespath.org)"
+      "WebFetch(domain:jmespath.org)",
+      "WebFetch(domain:www.kernel.org)",
+      "WebFetch(domain:docs.kernel.org)",
+      "WebFetch(domain:tuned-project.org)",
+      "WebFetch(domain:chrony-project.org)",
+      "WebFetch(domain:git.centos.org)"
     ],
     "ask": [
+      "WebFetch(domain:github.com)",
       "Bash(az * create *)",
       "Bash(az * delete *)",
       "Bash(az * update *)",
@@ -210,6 +216,10 @@
       "Edit(~/.git-credentials)",
       "Read(~/.claude/.credentials.json)",
       "Edit(~/.claude/.credentials.json)",
+      "Read(//mnt/c/Users/*/.ssh/**)",
+      "Edit(//mnt/c/Users/*/.ssh/**)",
+      "Read(//mnt/c/Users/*/.azure/**)",
+      "Edit(//mnt/c/Users/*/.azure/**)",
       "Bash(*secrets/*)",
       "Bash(*.lic*)",
       "Bash(*.License*)",

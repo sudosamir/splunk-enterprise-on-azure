@@ -23,6 +23,7 @@ Status: **Draft** (not yet reviewed) · **Reviewed** (Samir confirmed).
 | NAT gateway: Standard vs StandardV2, build and verify | [`azure/nat-gateway.md`](azure/nat-gateway.md) | Draft | 2026-11-26 |
 | cloud-init custom data (`bootcmd`, first boot, ASCII-only in the portal) | [`azure/cloud-init-custom-data.md`](azure/cloud-init-custom-data.md) | Draft | 2026-11-26 |
 | Data disks: Standard SSD limits, host caching, LUN → NVMe, partition/XFS/fstab | [`azure/data-disks.md`](azure/data-disks.md) | Draft | 2026-11-26 |
+| Time sync: chrony + PHC refclock (`/dev/ptp_hyperv`), `makestep`, reading `chronyc` | [`azure/time-sync-chrony.md`](azure/time-sync-chrony.md) | Draft | 2026-11-26 |
 | *(planned, Phase 1: run-command, private-dns, …)* | | | |
 
 ## Linux (`notes/linux/`)
@@ -30,4 +31,5 @@ Status: **Draft** (not yet reviewed) · **Reviewed** (Samir confirmed).
 |---|---|---|---|
 | Tailscale tailnet policy (tags, grants, auto-approvers, tests) | [`linux/tailscale-tailnet-policy.md`](linux/tailscale-tailnet-policy.md) | Reviewed | 2026-11-24 |
 | Tailscale subnet router (`gw-01`: forwarding, routes, SNAT) | [`linux/tailscale-subnet-router.md`](linux/tailscale-subnet-router.md) | Reviewed | 2026-11-24 |
-| *(planned, Phase 1–2: splunk-os-prep (THP, ulimits, systemd), firewalld, …)* | | | |
+| Splunk OS prep: THP, limits (systemd drop-in), mount ordering, `splunk` account | [`linux/splunk-os-prep.md`](linux/splunk-os-prep.md) | Draft | 2026-11-26 |
+| firewalld on Splunk nodes (offline check, permanent vs runtime, NSG + host) | [`linux/firewalld.md`](linux/firewalld.md) | Draft | 2026-11-26 |

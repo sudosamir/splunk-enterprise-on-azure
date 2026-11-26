@@ -25,6 +25,7 @@ Problems we hit, why they happened, how we fixed them, and what to remember. New
 | [ISS-018](#iss-018-az-vm-list-usage-currentvalue-is-a-string-so-a-numeric---query-filter-fails) | 2026-11-26 | 2 | az CLI | `az vm list-usage` `currentValue` is a string: numeric `--query` filter fails | Resolved |
 | [ISS-019](#iss-019-create-vm-wizard-unable-to-validate-create-greyed-out-non-ascii-characters-in-custom-data) | 2026-11-26 | 2 | Azure portal (Create VM) | "Unable to validate", Create greyed out: non-ASCII characters in custom data | Resolved |
 | [ISS-020](#iss-020-always-allow-clicks-rewrote-the-committed-claudesettingsjson-broad-az-disk--one-off-rules) | 2026-11-26 | 2 | Claude Code permissions | "Always allow" clicks rewrote the committed `.claude/settings.json` (broad `az disk *`, one-off rules) | Workaround |
+| [ISS-021](#iss-021-mobaxterm-ssh-splk-sa-01-could-not-resolve-hostname-while-ping-by-ip-works) | 2026-11-26 | 2 | SSH client (MobaXterm) / split DNS | MobaXterm `ssh splk-sa-01`: "Could not resolve hostname" while ping by IP works | Resolved |
 
 > Dates: these seven came up during the 2026-11-20/21 planning sessions; exact day per issue was not recorded.
 
@@ -963,6 +964,26 @@ git diff --stat -- .claude/settings.json      # must be "2 insertions"
 `git diff -- .claude/settings.json` = the 2 read-only lines only; `jq empty` → valid JSON (2026-11-26, before the
 commit).
 
+### Recurrence
+- 2026-11-26, session 12: an "always allow" click on a **subagent's** fetch prompt (docs-verifier) added
+  `WebFetch(domain:www.kernel.org)`, `WebFetch(domain:docs.kernel.org)`, `WebFetch(domain:tuned-project.org)` and
+  again moved the `ask` block below `deny`. The `ask` and `deny` lists were unchanged (same `jq -c` hash as `HEAD`).
+- Kept (Samir): exact hosts of official upstream docs, read-only, no customer-owned subdomains (ADR-031). Claude moved
+  the `ask` block back and added the hosts to the domain list in `.claude/rules/security-and-secrets.md`.
+- Same session, a second click on a read-only WSL DNS check (`cat /etc/resolv.conf`, which links into `/mnt/wsl`;
+  `getent hosts`) added `Read(//mnt/wsl/**)`, `Bash(getent hosts *)` and **`Read(//mnt/c/Users/**)`**: a no-prompt read
+  of the whole Windows profile, including a Windows-side `.ssh/` (where a MobaXterm copy of the lab key would go) and
+  `.azure/`. Removed all three (Samir), moved `ask` back, and added deny rules `Read/Edit(//mnt/c/Users/*/.ssh/**)`
+  and `Read/Edit(//mnt/c/Users/*/.azure/**)`. The existing Bash twins `*.ssh/*` and `*.azure/*` already match those
+  paths.
+- Same session, a third click on a docs-verifier fetch added `WebFetch(domain:chrony-project.org)`,
+  `WebFetch(domain:github.com)` and `WebFetch(domain:git.centos.org)`, and moved `ask` again. Claude advised dropping
+  the last two (user-owned content); Samir kept `chrony-project.org` and `git.centos.org` and moved **`github.com` to
+  ask** (prompts every time, beats any allow rule; `docs.github.com` stays allowed). `ask` moved back; hosts listed in
+  the rules.
+- At `/session-end`, a click on the screenshot-extract prompt saved the exact command as a one-off rule, including the
+  session ID (a GUID): `check-public-safe.sh --all` blocked it. Removed (Samir); `ask` moved back again.
+
 ### Lesson
 Every "always allow" click edits a committed, soon-public file, possibly with a broader rule than the command. Click
 "Yes" once; review `.claude/settings.json` in every diff. Related: ISS-008, ISS-009. The machine-local
@@ -972,3 +993,49 @@ Every "always allow" click edits a committed, soon-public file, possibly with a 
 
 ### Sources
 - Claude Code permissions (rule syntax, settings files, deny → ask → allow): <https://code.claude.com/docs/en/permissions> (URL to verify for "always allow" behavior)
+
+## ISS-021: MobaXterm `ssh splk-sa-01`: "Could not resolve hostname" while ping by IP works
+
+- **Date:** 2026-11-26
+- **Phase:** 2
+- **Component:** SSH client (MobaXterm on Windows) / Tailscale split DNS
+- **Status:** Resolved
+
+### Symptom
+```
+$ ping 10.10.3.21
+Reply from 10.10.3.21: bytes=32 time=72ms TTL=63
+$ ssh splk-sa-01
+ssh: Could not resolve hostname splk-sa-01: Name or service not known
+```
+
+### Environment
+MobaXterm Personal 25.2, local terminal on the Windows host, session 12. The Tailscale client runs on Windows (WSL has
+none; WSL's resolver `10.255.255.254` is WSL's DNS tunnel to Windows), so WSL and Windows share routes and split DNS.
+
+### Root cause
+`splk-sa-01` is only a `Host` alias in WSL's `~/.ssh/config` (→ `splk-sa-01.splunklab.internal`, user `labadmin`, the
+lab key). MobaXterm has its own home without that file, so it looked up the bare name, and Tailscale split DNS answers
+only fully qualified names under `splunklab.internal`. The route was fine: `TTL=63` = one hop (`gw-01`) to a Linux host.
+
+### Fix
+```
+# MobaXterm local terminal: FQDN test. A key error is the expected result: it proves name, route and port 22.
+ssh labadmin@splk-sa-01.splunklab.internal
+#   labadmin@splk-sa-01.splunklab.internal: Permission denied (publickey,gssapi-keyex,gssapi-with-mic).
+# Then a saved session: Session > SSH
+#   Remote host splk-sa-01.splunklab.internal, username labadmin, port 22
+#   Advanced SSH settings > Use private key: \\wsl.localhost\<distro>\home\<user>\.ssh\<lab-key>
+```
+
+### Verification
+The saved session logs in with the key (`Authenticating with public key …`), no password. The key stays only in WSL.
+
+### Lesson
+Short host names are an ssh-config convenience, not DNS: every SSH client has its own config, so use the FQDN anywhere
+else. Compare a new host key's fingerprint with the one WSL already trusts (`ssh-keygen -l -F <fqdn>` in WSL) instead
+of typing `yes`. A Windows copy of the key would sit under `C:\Users\<you>\.ssh\`, now denied to Claude (ISS-020).
+
+### Sources
+- Split DNS answers only fully qualified names (verified 2026-11-24 on Windows):
+  [`notes/linux/tailscale-tailnet-policy.md`](../notes/linux/tailscale-tailnet-policy.md)
