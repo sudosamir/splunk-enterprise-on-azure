@@ -71,6 +71,9 @@ override.tf.json
 # --- Logs -----------------------------------------------------------------------
 *.log
 
+# --- Local scratch folder for quick file drops (Samir, 2026-11-27) ---------------
+temp/
+
 # --- Editors / OS junk ----------------------------------------------------------
 .vscode/*
 !.vscode/extensions.json

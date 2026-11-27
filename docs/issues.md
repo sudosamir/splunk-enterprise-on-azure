@@ -26,6 +26,7 @@ Problems we hit, why they happened, how we fixed them, and what to remember. New
 | [ISS-019](#iss-019-create-vm-wizard-unable-to-validate-create-greyed-out-non-ascii-characters-in-custom-data) | 2026-11-26 | 2 | Azure portal (Create VM) | "Unable to validate", Create greyed out: non-ASCII characters in custom data | Resolved |
 | [ISS-020](#iss-020-always-allow-clicks-rewrote-the-committed-claudesettingsjson-broad-az-disk--one-off-rules) | 2026-11-26 | 2 | Claude Code permissions | "Always allow" clicks rewrote the committed `.claude/settings.json` (broad `az disk *`, one-off rules) | Workaround |
 | [ISS-021](#iss-021-mobaxterm-ssh-splk-sa-01-could-not-resolve-hostname-while-ping-by-ip-works) | 2026-11-26 | 2 | SSH client (MobaXterm) / split DNS | MobaXterm `ssh splk-sa-01`: "Could not resolve hostname" while ping by IP works | Resolved |
+| [ISS-022](#iss-022-firewalld-invalid_service-not-well-formed-a-double-hyphen-inside-an-xml-comment) | 2026-11-27 | 2 | firewalld | `INVALID_SERVICE … not well-formed`: a `--` inside an XML comment | Resolved |
 
 > Dates: these seven came up during the 2026-11-20/21 planning sessions; exact day per issue was not recorded.
 
@@ -983,6 +984,13 @@ commit).
   the rules.
 - At `/session-end`, a click on the screenshot-extract prompt saved the exact command as a one-off rule, including the
   session ID (a GUID): `check-public-safe.sh --all` blocked it. Removed (Samir); `ask` moved back again.
+- 2026-11-27, session 13: a "don't ask again" click on Claude's local `xmllint --noout splunk/install/firewalld/
+  splunk-web.xml` check added that exact command as an allow rule (`xmllint` isn't even installed on the laptop) and
+  moved `ask` below `deny` again (entries unchanged). Claude recommended restoring the committed file; **Samir kept
+  the change** (read-only, file-specific rule).
+- Same session, at `/session-end`: clicks added the screenshot-extract command **with the session ID (a GUID)** again,
+  plus two `echo "exit(…)=$?"` rules. `check-public-safe.sh --all` blocked the GUID; Claude removed that rule only
+  (stricter, required for the commit); the two `echo` rules stay, like the `xmllint` one.
 
 ### Lesson
 Every "always allow" click edits a committed, soon-public file, possibly with a broader rule than the command. Click
@@ -1039,3 +1047,59 @@ of typing `yes`. A Windows copy of the key would sit under `C:\Users\<you>\.ssh\
 ### Sources
 - Split DNS answers only fully qualified names (verified 2026-11-24 on Windows):
   [`notes/linux/tailscale-tailnet-policy.md`](../notes/linux/tailscale-tailnet-policy.md)
+
+## ISS-022: firewalld INVALID_SERVICE not well-formed: a double hyphen inside an XML comment
+
+- **Date:** 2026-11-27
+- **Phase:** 2
+- **Component:** firewalld (custom service file, ADR-045)
+- **Status:** Resolved
+
+### Symptom
+```
+$ sudo firewall-cmd --check-config
+Error: INVALID_SERVICE: not a valid service file: not well-formed (invalid token): line 6, column 29
+$ sudo firewall-cmd --reload
+Error: INVALID_SERVICE: not a valid service file: not well-formed (invalid token): line 6, column 29
+$ sudo firewall-cmd --info-service=splunk-web
+Error: INVALID_SERVICE: splunk-web
+$ sudo firewall-cmd --permanent --zone=public --add-service=splunk-web
+Error: INVALID_SERVICE: Zone 'public': 'splunk-web' not among existing services
+$ sudo firewall-cmd --zone=public --list-services
+ssh
+```
+
+### Environment
+`splk-sa-01`, Rocky Linux 9, firewalld 1.3.4 (nftables), session 13. New file `/etc/firewalld/services/splunk-web.xml`
+copied from the repo with `sudo tee` (ADR-045). Claude drafted the file.
+
+### Root cause
+The file's header comment listed the apply commands, e.g. `sudo firewall-cmd --reload`. XML 1.0 forbids the string
+`--` inside a comment, so the parser stopped at line 6, column 29: the `--` of `--reload`. firewalld rejects the whole
+file, so the service never loaded and every command naming `splunk-web` failed after it. The running firewall was not
+affected: `--list-services` still answered `ssh`, the SSH session stayed up, and `--state` said `running` afterwards.
+
+### Fix
+```
+# Repo: splunk/install/firewalld/splunk-web.xml, comment rewritten without command flags (apply steps moved to
+# runbook splunk-install-rocky.md section 3). Copied again with sudo tee, then:
+sudo firewall-cmd --check-config && echo "config OK"
+sudo firewall-cmd --reload
+sudo firewall-cmd --info-service=splunk-web
+sudo firewall-cmd --permanent --zone=public --add-service=splunk-web
+sudo firewall-cmd --reload
+```
+
+### Verification
+`--check-config`: `success`, `config OK`. `--info-service=splunk-web`: `ports: 8000/tcp`. Zone `public`: `splunk-web
+ssh`. `--state`: `running` before and after. Splunk Web login page loads from the laptop through Tailscale.
+
+### Lesson
+Never put command lines in an XML comment: `--` is illegal there. Keep how-to steps in the runbook. Validate before
+applying: `firewall-cmd --check-config && firewall-cmd --reload`. A well-formed comment is fine (`--check-config` passes).
+
+### Sources
+- firewall-cmd(1) `--check-config` ("XML validity and semantics"):
+  <https://firewalld.org/documentation/man-pages/firewall-cmd.html> (verified 2026-11-27)
+- XML 1.0, section 2.5 Comments: the string `--` must not occur within comments: <https://www.w3.org/TR/xml/#sec-comments>
+  (URL to verify)

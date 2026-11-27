@@ -73,12 +73,15 @@ Blueprint section numbers refer to [`exam/splk-1003-blueprint-map.md`](exam/splk
 **Prerequisites:** Phase 1. Standalone VM: **throwaway `splk-sa-01`** (decided 2026-11-26, ADR-036).
 - [x] NAT gateway `ng-splunklab-gwc` attached to the Splunk subnets, before the first Splunk VM (ADR-023) (2026-11-26,
   StandardV2, build log entry 8)
-- [ ] VM + Standard SSD data disk mounted at `/opt/splunk` (ADR-039); mount, fstab, ownership; ADR-034 mask via custom
-  data (ADR-038). Done 2026-11-26 except the `splunk:splunk` ownership, which follows the RPM install (ADR-043):
-  `splk-sa-01` built, mask verified on boots 2–4, disk mounted (build log entries 9–10)
-- [ ] OS prep: dedicated `splunk` user, THP disabled, ulimits, chrony, host firewall (firewalld) rules. Done 2026-11-26
-  (session 12, ADR-041 to ADR-044, reboot-tested) except the ulimits, which go into the ADR-040 drop-in at install
-- [ ] Install Splunk Enterprise 10.6 under `/opt/splunk`; boot-start via systemd (`-systemd-managed 1 -user splunk`)
+- [x] VM + Standard SSD data disk mounted at `/opt/splunk` (ADR-039); mount, fstab, ownership; ADR-034 mask via custom
+  data (ADR-038). `splk-sa-01` built, mask verified on boots 2–4, disk mounted (2026-11-26, build log entries 9–10);
+  `splunk:splunk` ownership set by the RPM's postinstall script (2026-11-27)
+- [x] OS prep: dedicated `splunk` user, THP disabled, ulimits, chrony, host firewall (firewalld) rules (2026-11-26,
+  session 12, ADR-041 to ADR-044, reboot-tested). Ulimits via the ADR-040 drop-in, checked on the running splunkd
+  (2026-11-27)
+- [x] Install Splunk Enterprise 10.6 under `/opt/splunk`; boot-start via systemd (`-systemd-managed 1 -user splunk`)
+  (2026-11-27, 10.6.2.5, session 13, runbook section 3; Splunk Web on 8000 via firewalld `splunk-web` + NSG,
+  ADR-045/046). TODO (phase 2): reboot test with Splunk installed
 - [ ] Splunk Web / CLI basics; `$SPLUNK_HOME` layout; `splunkd.log`, `_internal`
 - [ ] Config file layering & precedence; apps vs `etc/system/local`; `btool --debug`
 - [ ] Indexes: create in an app, bucket lifecycle, retention, size limits, `minFreeSpace`

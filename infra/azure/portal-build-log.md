@@ -71,6 +71,8 @@ Planned order:
     - End the session with `scripts/lab-stop.sh`.
     - Data disk mount, OS prep and the Splunk install follow (runbook `splunk-install-rocky.md`, written while doing
       it).
+11. ~~`nsg-search` rule for Splunk Web (TCP 8000 from `gw-01`)~~ done 2026-11-27, see entry 11 (opened together with
+    the firewalld `splunk-web` service, ADR-045).
 
 Re-check 2026-11-24 (laptop WSL, read-only `az`), all as logged: VNet, subnets and NSG associations (entries 3–4), all
 custom NSG rules (4), DNS link and `gw-01` record (5), `gw-01`'s size, NIC and `pip-gw-01` settings (6), the Auto-shutdown
@@ -510,3 +512,27 @@ schedule and its tags (7). Not re-checked: entries 1–2, and the VM's image, di
   count 3. Steps: [`splunk-install-rocky.md`](../../docs/runbooks/splunk-install-rocky.md) section 1.
 - Next on this VM: OS prep (incl. `splunk:splunk` ownership of `/opt/splunk`), Splunk 10.6 install.
 - Session ended with `scripts/lab-stop.sh`: both VMs deallocated ("OK 0 lab VMs left running").
+
+### 11. NSG rule: Allow-SplunkWeb-From-Gw (nsg-search)
+- Date: 2026-11-27 (session 13) · Phase: 2 · Related ADR: ADR-024, ADR-028, ADR-045, ADR-046
+- Blade / path: Portal › `nsg-search` › Settings › Inbound security rules › + Add (same pattern as entry 4's
+  `Allow-SSH-From-Gw`)
+
+| Tab | Setting | Value | Why / default? |
+|---|---|---|---|
+| Add inbound security rule | Source | IP Addresses `10.10.5.10`, source ports `*` | Tailnet traffic arrives SNATed from `gw-01` (ADR-028) |
+| | Destination | IP Addresses `10.10.3.0/24` (own subnet CIDR) | Same as the SSH/ICMP rules; also covers the later search heads and MC in `snet-search` |
+| | Service · port · protocol | Custom · `8000` · TCP | Splunk Web; HTTP now, HTTPS later on the same port (ADR-046) |
+| | Action · priority | Allow · `120` | Admin band 100–199 from `gw-01` (`network.md`), after SSH 100 and ICMP 110 |
+| | Name · description | `Allow-SplunkWeb-From-Gw` · "Splunk Web from gw-01 (SNAT), ADR-024, ADR-045" | |
+
+- Verification (laptop WSL, read-only): `az network nsg rule list -g rg-splunklab-gwc --nsg-name nsg-search
+  --subscription "Samir" --query "sort_by([], &priority)[].{…}" -o table` → 100 `Allow-SSH-From-Gw`, 110
+  `Allow-ICMP-From-Gw`, **120 `Allow-SplunkWeb-From-Gw` 10.10.5.10 → 10.10.3.0/24, 8000, TCP, Allow**, 4000
+  `Deny-VNet-Inbound`. The portal stored the protocol as `TCP`; the entry 4 rules show `Tcp` (case only; check in the
+  Terraform import).
+- Proof of both layers (guest side, ADR-045): with only this rule, firewalld logged
+  `filter_IN_public_REJECT: … SRC=10.10.5.10 … DPT=8000 … SYN`; after the `splunk-web` firewalld service, the login
+  page loaded by FQDN from the laptop.
+- 📸 Screenshot of the saved rule: `screenshots/2026-11-27-13-phase2-splunk-install/` (gitignored).
+- Terraform resource: `azurerm_network_security_rule` (TODO (phase 6))

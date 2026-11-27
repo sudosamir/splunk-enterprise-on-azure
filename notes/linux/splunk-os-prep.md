@@ -42,8 +42,10 @@ LimitNPROC=16000
 TasksMax=16000
 LimitFSIZE=infinity
 ```
-- Splunk 10.6 order: user first; `chown -R splunk:splunk /opt/splunk` after the install, before the first start.
-  Full sequence: runbook `splunk-install-rocky.md` section 3 (TODO (phase 2)).
+- Splunk 10.6 order: user first, then the RPM. Its postinstall script chowns `/opt/splunk` to `splunk:splunk`, so no
+  manual `chown -R` is needed (observed 2026-11-27). Full sequence: runbook `splunk-install-rocky.md` section 3.
+- Checked on the running splunkd (2026-11-27, `/proc/<pid>/limits`): open files 65536 (generated unit), processes
+  16000 and file size unlimited (drop-in).
 
 ## Gotchas
 - **9.x course vs here:** the course disables THP with a SysV init script (`/etc/init.d`, Debian `update-rc.d`) and

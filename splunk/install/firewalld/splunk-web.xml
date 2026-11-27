@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Host:  every Splunk node that serves Splunk Web (standalone, search heads, Monitoring Console)
+  Path:  /etc/firewalld/services/splunk-web.xml   (root:root, 0644)
+  Why:   ADR-045. Splunk ports are opened as named firewalld services, kept here and copied to each node.
+  How:   runbook splunk-install-rocky.md, section 3 (copy, reload, add the service to the zone, reload).
+  Edit:  change this repo file and copy it again; don't edit the service on the node.
+  XML:   a comment must never contain two hyphens in a row, so no command flags here (ISS-022).
+  The port stays 8000 when Splunk Web moves to HTTPS (ADR-046), so this file doesn't change.
+-->
+<service>
+  <short>Splunk Web</short>
+  <description>Splunk Web user interface served by splunkd (HTTP or HTTPS). Lab: ADR-045.</description>
+  <port protocol="tcp" port="8000"/>
+</service>

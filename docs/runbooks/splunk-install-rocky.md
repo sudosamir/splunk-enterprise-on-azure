@@ -1,7 +1,7 @@
 # Runbook: install Splunk Enterprise 10.6 on Rocky Linux 9
 
-> Last run: sections 1–2 on `splk-sa-01`, 2026-11-26 (sessions 11–12). Sections 3–4: TODO (phase 2). Draft: Samir to
-> review.
+> Last run: sections 1–2 on `splk-sa-01`, 2026-11-26 (sessions 11–12); sections 3–4 on `splk-sa-01` with Splunk
+> 10.6.2.5, 2026-11-27 (session 13). Draft: Samir to review.
 
 ## Purpose
 - Prepare a lab VM built with [`add-a-vm.md`](add-a-vm.md) and install Splunk Enterprise 10.6 under `/opt/splunk`,
@@ -135,7 +135,8 @@ sudo useradd --system --user-group --home-dir /opt/splunk --no-create-home \
   --shell /bin/bash --comment "Splunk Enterprise" splunk
 id splunk; getent passwd splunk; sudo passwd -S splunk                 # system uid/gid; /opt/splunk:/bin/bash; LK
 ```
-- `/opt/splunk` stays owned by root until after the RPM install (section 3: `chown -R`, Splunk's order).
+- `/opt/splunk` stays owned by root until the RPM install: its postinstall script chowns it to `splunk:splunk`
+  (section 3.2).
 
 **2.5 firewalld (ADR-044).** Check the zone **before** starting it (no lockout).
 ```bash
@@ -166,17 +167,202 @@ udevadm info /sys/class/net/eth1 | grep NM_UNMANAGED; ip -br addr   # NM_UNMANAG
 kernel creates it on every interface; it doesn't mean the VNet has IPv6.
 
 ## 3. Install Splunk Enterprise 10.6
-TODO (phase 2): download and checksum, RPM install to `/opt/splunk`, first start, admin user via `user-seed.conf`
-(never committed), `enable boot-start -systemd-managed 1 -user splunk`. Then the ADR-040 drop-in
-[`lab-splunkd.conf`](../../splunk/install/systemd/Splunkd.service.d/lab-splunkd.conf) to
-`/etc/systemd/system/Splunkd.service.d/` (`RequiresMountsFor=/opt/splunk`, `LimitNPROC`/`TasksMax` 16000,
-`LimitFSIZE=infinity`), `systemctl daemon-reload`, and check with `systemctl cat Splunkd`. Then `chown -R
-splunk:splunk /opt/splunk` before the first start (ADR-043; first check `rpm -qp --scripts <rpm>`), and port 8000 in
-firewalld (ADR-044) and the `nsg-search` rule (ADR-036).
+Docs (10.6, checked 2026-11-27):
+[Install on Linux](https://help.splunk.com/en/splunk-enterprise/administer/install-and-upgrade/10.6/install-splunk-enterprise-on-linux-or-macos/install-on-linux),
+[Install securely](https://help.splunk.com/en/splunk-enterprise/administer/install-and-upgrade/10.6/secure-your-splunk-enterprise-installation/install-splunk-enterprise-securely)
+(checksum, GPG),
+[Create secure administrator credentials](https://help.splunk.com/en/splunk-enterprise/administer/manage-users-and-security/10.6/install-splunk-enterprise-securely/create-secure-administrator-credentials),
+[user-seed.conf](https://help.splunk.com/en/splunk-enterprise/administer/admin-manual/10.6/configuration-file-reference/10.6.1-configuration-file-reference/user-seed.conf),
+[Start for the first time](https://help.splunk.com/en/splunk-enterprise/administer/install-and-upgrade/10.6/start-using-splunk-enterprise/start-splunk-enterprise-for-the-first-time),
+[Run as a systemd service](https://help.splunk.com/en/splunk-enterprise/administer/admin-manual/10.6/start-splunk-enterprise-and-perform-initial-tasks/run-splunk-enterprise-as-a-systemd-service).
+
+Order: download → verify → read the RPM scripts → install → seed the admin → **first start by hand** → stop →
+boot-start + drop-in → start under systemd → port 8000. The first start is done by hand because that's where Splunk
+takes the license and reads `user-seed.conf`; under systemd nothing could answer a prompt.
+
+**3.1 Download and verify.** As the admin user, in a working folder on the OS disk (`/opt/splunk` is the install
+target). The download link and its `.sha512` come from the splunk.com download page (login needed).
+```bash
+# <vm-name>: download (RPM ~1.8 GB for 10.6.2.5) and check hash + signature
+df -h / /opt/splunk
+mkdir -p ~/splunk-install && cd ~/splunk-install
+RPM=splunk-<version>-<build>.x86_64.rpm
+BASE=https://download.splunk.com/products/splunk/releases/<version>/linux
+curl -fLO "$BASE/$RPM"; curl -fLO "$BASE/$RPM.sha512"
+echo "$(cut -d' ' -f2 "$RPM.sha512")  $RPM" | sha512sum -c -    # <rpm>: OK
+curl -fLO https://docs.splunk.com/images/6/6b/SplunkPGPKey.pub
+gpg --show-keys SplunkPGPKey.pub      # rsa4096 2018-07-27, 58C3 3310 B7A3 54C1 279D B669 5EFA 01ED B3CD 4420, no expiry
+rpm -Kv "$RPM"                        # digests OK; signatures "key ID b3cd4420: NOKEY"
+sudo rpm --import SplunkPGPKey.pub    # adds gpg-pubkey-b3cd4420-5b5b79b1 (undo: sudo rpm -e gpg-pubkey-b3cd4420)
+rpm -Kv "$RPM"                        # signatures "V4 RSA/SHA256 Signature, key ID b3cd4420: OK"
+```
+- Splunk's `.sha512` is in OpenSSL format (`SHA512(<file>)= <hash>`), which `sha512sum -c` can't read; the `echo`
+  rebuilds the `<hash>  <file>` line.
+- The hash proves the file matches the hash published on the same site; the signature proves Splunk's key signed it
+  (the key comes from `docs.splunk.com`, the RPM from `download.splunk.com`). SHA-256 signatures pass RHEL 9's crypto
+  policy.
+
+**3.2 Read the RPM's install scripts (read-only).** They run as root; the install docs don't describe them.
+```bash
+# <vm-name>: what the RPM will run
+rpm -qp --scripts "$RPM" > rpm-scripts.txt; wc -l rpm-scripts.txt     # 853 lines (10.6.2.5)
+grep -nE 'scriptlet|useradd|groupadd|usermod|chown|systemctl' rpm-scripts.txt
+sed -n '380,500p;585,620p' rpm-scripts.txt                              # line numbers for 10.6.2.5
+```
+What the 10.6.2.5 scripts do (Linux, Enterprise branch):
+- preinstall: `groupadd splunk` only if `getent group splunk` fails; `useradd … -d $SPLUNK_HOME -s /bin/bash -g splunk
+  splunk` only if `id splunk` fails. **The ADR-043 account from 2.4 is reused unchanged.** Without it, `useradd` (no
+  `-r`) would create a regular account (uid ≥ 1000).
+- preinstall also stops a running Splunk unit and runs an upgrade check, both only on an existing install.
+- postinstall: `find "$SPLUNK_HOME" ! -user splunk -exec chown splunk:splunk {} \;` when the user exists, the mount
+  point included. **No manual `chown -R`.**
+- A `%pre` script that exits non-zero aborts the install.
+
+**3.3 Install.**
+```bash
+# <vm-name>: install (1-2 minutes), then check
+sudo rpm -ivh "$RPM"                    # "no need to run the splunk-preinstall upgrade check" ... "complete"
+rpm -qi splunk | head -n 12             # Version 10.6.2.5, Signature RSA/SHA256 ... Key ID 5efa01edb3cd4420
+cat /opt/splunk/etc/splunk.version      # VERSION=10.6.2.5, BUILD=<build>
+sudo find /opt/splunk \( ! -user splunk -o ! -group splunk \) -print | head     # no output
+df -h /opt/splunk                       # ~5.3 GB used (4.99 GB installed + XFS metadata)
+```
+- Harmless: `find: '/opt/splunk/lib/python3.7/site-packages': No such file or directory`. A leftover postinstall line;
+  10.6 ships Python 3.13. The script still ends with `complete`.
+- `rpm -qp --qf '%{SIZE}'` prints `(none)`: packages over 4 GiB store their size in `%{LONGSIZE}`.
+- Splunk isn't started and has no systemd unit yet.
+
+**3.4 Admin account via `user-seed.conf`** (before the first start; never committed). The plaintext password must not
+land in shell history, the sudo log, a file or a chat.
+```bash
+# <vm-name>: a shell as splunk (sudo logs only this, never the password)
+sudo -iu splunk
+# as splunk:
+unset HISTFILE
+read -rsp 'New Splunk admin password: ' PW; echo
+HASH=$(/opt/splunk/bin/splunk hash-passwd "$PW"); unset PW
+[[ $HASH == '$6$'* ]] && echo "hash OK (${#HASH} chars)" || echo "unexpected output, stop"   # 106 chars: SHA-512 crypt
+umask 077
+mkdir -p /opt/splunk/etc/system/local
+printf '%s\n' '[user_info]' 'USERNAME = admin' "HASHED_PASSWORD = $HASH" > /opt/splunk/etc/system/local/user-seed.conf
+unset HASH
+ls -l /opt/splunk/etc/system/local/user-seed.conf          # -rw------- splunk splunk
+sed -E 's/^(HASHED_PASSWORD) = .*/\1 = <redacted>/' /opt/splunk/etc/system/local/user-seed.conf
+exit
+```
+- `printf '%s\n'` prints each argument on its own line. The `$` signs inside the hash are part of the variable's
+  value, so the shell doesn't expand them again. (Session 13 used an equivalent `printf` with a `%s` in the format
+  string; this form also passes the repo's leak check.)
+- `etc/system/local` is unavoidable here: a one-time bootstrap file. Splunk ignores it once `etc/passwd` exists, and
+  **deletes it after the first start** (observed; the docs don't say).
+- `hash-passwd` works before the first start, without a license prompt.
+
+**3.5 First start by hand, as `splunk`.**
+```bash
+# <vm-name>: first start (accepts the license terms in /opt/splunk/license-eula.txt)
+sudo -iu splunk /opt/splunk/bin/splunk start --accept-license --answer-yes --no-prompt
+```
+Expected (10.6.2.5): "This appears to be your first time running this version"; port checks 8000, 8089,
+127.0.0.1:8065, 8191; new certificates in `etc/auth` (`CN=<vm-name>, O=SplunkUser`); "Validating installed files
+against hashes … All installed files intact"; "Waiting for web server at http://127.0.0.1:8000 … Done".
+```bash
+# <vm-name>: after the first start (read-only)
+ls -l /opt/splunk/ftr /opt/splunk/etc/system/local/user-seed.conf /opt/splunk/etc/passwd 2>&1   # only passwd (600)
+sudo find /opt/splunk \( ! -user splunk -o ! -group splunk \) -print | head                        # no output
+sudo ss -tlnp
+curl -sI http://127.0.0.1:8000 | head -1                                                           # 303 See Other
+```
+What a 10.6.2.5 standalone listens on (`ss -tlnp`, 2026-11-27):
+
+| Address | Port | Process |
+|---|---|---|
+| 0.0.0.0 | 8000, 8089 | splunkd (Web, management) |
+| 0.0.0.0 | **5432** | postgres (10.x storage sidecar): on all interfaces, blocked by firewalld and the NSG |
+| 127.0.0.1 | 8065 | python3.13 (appserver) |
+| 127.0.0.1 | 6432 / 5433, 5434 / 5435 / 8194 | pgbouncer / traefik / splunk-postgres / ipc_broker |
+| 127.0.0.1 | ~20 random ports | sidecars: supervisor, opamp, identity, metadata, topology, spotlight, spl2, agent manager, cmp-orch, kvstore-pdl |
+| none | 8191 | nothing: the KV store runs as `kvstore-pdl` on localhost (3.8) |
+| 0.0.0.0 | 22, 111 | sshd; rpcbind (Rocky image, socket-activated; not Splunk) |
+
+**3.6 systemd: boot-start and the ADR-040 drop-in.**
+```bash
+# <vm-name>: stop the hand-started instance, generate the unit as root
+sudo -iu splunk /opt/splunk/bin/splunk stop
+sudo /opt/splunk/bin/splunk enable boot-start -systemd-managed 1 -user splunk -group splunk    # no prompts
+systemctl cat Splunkd
+```
+The generated unit (10.6.2.5) has `Type=simple`, `Restart=always`, `ExecStart=… _internal_launch_under_systemd`,
+`KillMode=mixed`, `KillSignal=SIGINT`, `TimeoutStopSec=360`, `LimitNOFILE=65536`, `User=`/`Group=splunk`,
+`Delegate=true`, `MemoryMax=<total RAM in bytes>`, `After=`/`Wants=network-online.target`, and an `ExecStartPost` that
+chowns its cgroup. Splunk: "Do not change these values without appropriate guidance". The drop-in only adds what's
+missing.
+```bash
+# <vm-name>: the drop-in = repo file splunk/install/systemd/Splunkd.service.d/lab-splunkd.conf
+sudo mkdir -p /etc/systemd/system/Splunkd.service.d
+sudo tee /etc/systemd/system/Splunkd.service.d/lab-splunkd.conf >/dev/null <<'EOF'
+<paste the repo file here>
+EOF
+ls -lZ /etc/systemd/system/Splunkd.service.d/lab-splunkd.conf     # root root -rw-r--r-- systemd_unit_file_t
+sudo systemctl daemon-reload
+systemctl show Splunkd -p User -p Requires -p RequiresMountsFor -p LimitNOFILE -p LimitNPROC -p TasksMax \
+  -p LimitFSIZE -p MemoryMax -p TimeoutStopUSec -p Restart
+#   Requires=... opt-splunk.mount ...; LimitNOFILE=65536; LimitNPROC=16000; TasksMax=16000; LimitFSIZE=infinity
+systemctl is-enabled Splunkd                                                       # enabled
+sudo find /opt/splunk \( ! -user splunk -o ! -group splunk \) -print | head        # no output (the CLI ran as root)
+
+# <vm-name>: start under systemd, check the limits on the real process
+sudo systemctl start Splunkd
+systemctl status Splunkd --no-pager | head -15            # active (running); Drop-In: lab-splunkd.conf
+grep -E 'Max (open files|processes|file size)' /proc/$(systemctl show -p MainPID --value Splunkd)/limits
+#   Max file size unlimited; Max processes 16000; Max open files 65536
+```
+- From now on: `sudo systemctl start|stop|restart Splunkd` only (docs: unprivileged users must use sudo).
+- First minute on a D2s_v6: about 2.6 GB RAM and 290 tasks, the sidecars included.
+
+**3.7 Port 8000: NSG and firewalld** (ADR-045; HTTP for now, ADR-046). Both layers must allow it.
+- NSG: `nsg-search` › Inbound › `Allow-SplunkWeb-From-Gw`: source `10.10.5.10`, destination the own subnet CIDR, TCP
+  8000, Allow, priority 120 (build log entry 11).
+- firewalld: the repo's [`splunk-web.xml`](../../splunk/install/firewalld/splunk-web.xml) as a service.
+```bash
+# <vm-name>: copy the repo file, VALIDATE, load, add to the zone, apply
+sudo tee /etc/firewalld/services/splunk-web.xml >/dev/null <<'EOF'
+<paste the repo file here>
+EOF
+sudo firewall-cmd --check-config && echo "config OK"      # stop on any error (ISS-022)
+sudo firewall-cmd --reload                                 # firewalld doesn't watch the directory
+sudo firewall-cmd --info-service=splunk-web                # ports: 8000/tcp
+sudo firewall-cmd --permanent --zone=public --add-service=splunk-web
+sudo firewall-cmd --reload
+sudo firewall-cmd --zone=public --list-services          # splunk-web ssh
+```
+- `/etc/firewalld/services/` is root-only: `ls` needs `sudo`.
+- Which layer blocks? From the laptop a firewalld REJECT looks like a timeout (the ICMP reject doesn't come back
+  through `gw-01`). Ask the host instead: `sudo firewall-cmd --set-log-denied=unicast`, then
+  `sudo journalctl -kf | grep --line-buffered -E 'REJECT|DROP'`: a `filter_IN_public_REJECT: … DPT=8000` line means
+  firewalld; no line means the NSG. Afterwards `sudo firewall-cmd --set-log-denied=off`.
+
+**3.8 KV store status (read-only).**
+```bash
+# <vm-name>: the CLI prompts for the admin user and password (nothing in history)
+sudo -iu splunk /opt/splunk/bin/splunk show kvstore-status
+```
+10.6.2.5: `status : ready`, `standalone : 1`; `port : 8191` and `storageEngine : wiredTiger` come with `warnMsg : fields
+port & storageEngine are deprecated`; "Cohosted KVStore Information": `type : Pdl`, `service :
+https://127.0.0.1:<random port>/`. The output includes the instance `guid`: redact it before pasting into docs. The
+CLI also warns that server hostname validation is off (`cliVerifyServerName`, ADR-046 TODO).
 
 ## 4. Verify
-TODO (phase 2): `systemctl status Splunkd`, `splunk version`, `btool --debug`, Splunk Web through the tailnet.
+```bash
+# <vm-name>: service and firewall (read-only)
+systemctl is-enabled Splunkd; systemctl is-active Splunkd    # enabled; active
+sudo firewall-cmd --zone=public --list-services              # splunk-web ssh
+```
+From the laptop: `http://<vm-name>.splunklab.internal:8000` shows the login page; log in as `admin`.
+
+`splk-sa-01` result (2026-11-27, Splunk 10.6.2.5): all as expected; Splunk Web reached by FQDN through Tailscale.
+TODO (phase 2): reboot test with Splunk installed (starts at boot, after `opt-splunk.mount`); `splunk version`;
+`btool --debug`.
 
 ## Related
-- ADRs: ADR-036, ADR-038, ADR-039, ADR-040, ADR-041, ADR-042, ADR-043, ADR-044 · Issues: ISS-016, ISS-019 · Build
-  log: entry 10
+- ADRs: ADR-036, ADR-038, ADR-039, ADR-040, ADR-041, ADR-042, ADR-043, ADR-044, ADR-045, ADR-046 · Issues: ISS-016,
+  ISS-019, ISS-022 · Build log: entries 10, 11

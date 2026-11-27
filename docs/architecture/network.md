@@ -57,6 +57,7 @@ flowchart LR
   gw -->|"outbound via pip-gw-01"| inet
   gw -->|"DNS 53 (split DNS)"| dns
   gw -->|"SSH 22, ICMP<br/>source 10.10.5.10"| mgmt & idx & search & ingest
+  gw -->|"Splunk Web 8000"| search
 ```
 
 - The laptop's SSH, ping and DNS travel **inside** the tunnel. `gw-01` decrypts them and sends them on with its own
@@ -69,19 +70,26 @@ Conventional defaults. **Verify each against 10.6 docs when implementing** and r
 | Port | Proto | From → To | Purpose | Phase | Verified | firewalld (ADR-044) |
 |---|---|---|---|---|---|---|
 | 22 | TCP | tailnet (laptop) → all VMs; NSGs see source `gw-01` 10.10.5.10 (SNAT) | SSH (key auth only) | 1 | ADR-024 | `ssh` service (the only one in `public`) |
-| ICMP | ICMP | tailnet (laptop) → Splunk VMs; source `gw-01` (SNAT) | ping/traceroute for troubleshooting | 1 | ADR-024 | allowed (zone has no `icmp-blocks`); ping not re-tested with firewalld running (TODO (phase 2)) |
-| 8000 | TCP | tailnet → search heads, MC (and standalone) | Splunk Web | 2 | TODO (phase 2) | TODO (phase 2): open at install |
+| ICMP | ICMP | tailnet (laptop) → Splunk VMs; source `gw-01` (SNAT) | ping/traceroute for troubleshooting | 1 | ADR-024 | allowed: target `default` "implicitly allows ICMP" (firewalld zone options, verified 2026-11-27); laptop (WSL) ping to `splk-sa-01` with firewalld running: replies, `ttl=62` (2026-11-27) |
+| 8000 | TCP | tailnet → search heads, MC (and standalone); NSGs see source `gw-01` 10.10.5.10 (SNAT) | Splunk Web (HTTP for now, HTTPS next: ADR-046) | 2 | web.conf 10.6.1; `ss -tlnp` on `splk-sa-01` 2026-11-27 (`0.0.0.0:8000`) | `splunk-web` service (ADR-045) |
 | 8089 | TCP | SH → peers; CM ↔ peers/SHs; DS ← clients; MC → all; LM ← peers | splunkd management/REST | 2–5 | TODO (phase 3) | TODO (phase 3) |
 | 9997 | TCP | UFs/HF → indexers | S2S forwarding (convention) | 2–3 | TODO (phase 2) | TODO (phase 2) |
 | 9887 | TCP | peer ↔ peer | Indexer cluster replication (configurable) | 4 | TODO (phase 4) | TODO (phase 4) |
 | TBD | TCP | SHC member ↔ member | SHC replication (choose in Phase 5) | 5 | TODO (phase 5) | TODO (phase 5) |
 | 8088 | TCP | sources → HF or indexers | HEC (location TBD) | 2–3 | TODO (phase 2) | TODO (phase 2) |
-| 8191 (+ local KV store ports) | TCP | SHC members ↔ members | KV store. 10.6 uses PostgreSQL; the `[kvstore] port` default is still 8191 and newer KV store versions also use 5432–5435, 6432, 8008, 2379, 2380. Which ones must be reachable between nodes is **unverified** | 2/5 | TODO (phase 5) | TODO (phase 5) |
+| 8191 (+ local KV store ports) | TCP | SHC members ↔ members | KV store. 10.6 uses PostgreSQL; the `[kvstore] port` default is still 8191 and newer KV store versions also use 5432–5435, 6432, 8008, 2379, 2380. Which ones must be reachable between nodes is **unverified**. Observed on the 10.6.2.5 standalone (2026-11-27): **nothing on 8191**; `kvstore-status` says `port` is deprecated and the KV store runs as `kvstore-pdl` on 127.0.0.1 (random port); postgres on **0.0.0.0:5432**; pgbouncer 6432, traefik 5433/5434, splunk-postgres 5435 on 127.0.0.1; no 8008/2379/2380 | 2/5 | TODO (phase 5) | TODO (phase 5); 5432 stays closed (not in any service) |
 | 514 or high port | TCP preferred / UDP | appliances → syslog server on HF | Syslog (Splunk 10.6: use a syslog server; TCP where possible) | 3 | TODO (phase 3) | TODO (phase 3) |
 | 443 out, 3478/UDP out, 41641/UDP in | | `gw-01` ↔ internet | Tailscale control plane, DERP, STUN; 41641 in for direct connections | 1 | Tailscale KB 1082, ADR-024 | n/a (`gw-01` has no firewalld) |
 
 Remember the **host firewall** too: the RESF Azure image doesn't ship firewalld, so every Splunk node gets it, with
-the `public` zone trimmed to `ssh` (ADR-044). Open each Splunk port in firewalld **and** in the NSG.
+the `public` zone trimmed to `ssh` (ADR-044). Open each Splunk port in firewalld **and** in the NSG. In firewalld,
+each Splunk port is a named service from `splunk/install/firewalld/` (ADR-045).
+
+What a 10.6.2.5 standalone really listens on (`ss -tlnp`, 2026-11-27): full table in
+[`splunk-install-rocky.md`](../runbooks/splunk-install-rocky.md) section 3.5. On all interfaces besides 8000/8089:
+**postgres 5432** (10.x storage sidecar) and **rpcbind 111** (Rocky image, socket-activated, not Splunk). Both are
+blocked by firewalld and the NSG. TODO (phase 5): can the sidecar bind to localhost, or must SHC members reach 5432?
+TODO (phase 6): disable `rpcbind` (no NFS in the lab).
 
 ## NSG rule matrix
 Decided in [ADR-024](../decisions.md#adr-024-nsg-baseline-and-gw-01-inbound-access). Design rules:
@@ -118,6 +126,7 @@ Decided in [ADR-024](../decisions.md#adr-024-nsg-baseline-and-gw-01-inbound-acce
 | `nsg-access` | 4000 | Inbound | VirtualNetwork | VirtualNetwork | Any | Deny | `Deny-VNet-Inbound` | 1 |
 | `nsg-mgmt`, `nsg-idx`, `nsg-search`, `nsg-ingest` | 100 | Inbound | 10.10.5.10 | own subnet CIDR | TCP 22 | Allow | `Allow-SSH-From-Gw` | 1 |
 | (same four) | 110 | Inbound | 10.10.5.10 | own subnet CIDR | ICMP | Allow | `Allow-ICMP-From-Gw` | 1 |
+| `nsg-search` | 120 | Inbound | 10.10.5.10 | 10.10.3.0/24 | TCP 8000 | Allow | `Allow-SplunkWeb-From-Gw` (build log entry 11) | 2 |
 | (same four) | 4000 | Inbound | VirtualNetwork | VirtualNetwork | Any | Deny | `Deny-VNet-Inbound` | 1 |
 | (same four) | 200–3999 | Inbound | per flow | per flow | per flow | Allow | per flow | TODO (phase 2–5): add from the ports table as each flow is built |
 | `nsg-endpoints` | | | | | | | | TODO (optional): only if `snet-endpoints` is created |

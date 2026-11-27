@@ -50,6 +50,8 @@ Source URLs were opened and checked on 2026-11-21 unless marked otherwise.
 | [ADR-042](#adr-042-time-sync-keep-the-phc-refclock-allow-clock-steps-at-any-time) | Time sync: keep the PHC refclock, allow clock steps at any time | 2026-11-26 | Accepted | 2 |
 | [ADR-043](#adr-043-splunk-service-account-system-user-with-home-optsplunk) | Splunk service account: system user with home /opt/splunk | 2026-11-26 | Accepted | 2 |
 | [ADR-044](#adr-044-host-firewall-firewalld-on-every-splunk-node-zone-trimmed-to-ssh) | Host firewall: firewalld on every Splunk node, zone trimmed to ssh | 2026-11-26 | Accepted | 2 |
+| [ADR-045](#adr-045-firewalld-one-custom-service-file-per-splunk-port-role) | firewalld: one custom service file per Splunk port role | 2026-11-27 | Accepted | 2 |
+| [ADR-046](#adr-046-splunk-web-http-for-the-first-login-https-as-the-first-lab_-app) | Splunk Web: HTTP for the first login, HTTPS as the first lab_ app | 2026-11-27 | Accepted | 2 |
 
 ---
 
@@ -2195,9 +2197,10 @@ sudo firewall-cmd --reload
 ### Consequences
 - `splk-sa-01` (2026-11-26): `public (active)`, `interfaces: eth0`, services `ssh`; survived the reboot test (boot 4).
 - Every Splunk port is opened in firewalld **and** the NSG; `network.md`'s port table has a firewalld column. Port 8000
-  for the standalone is opened at install (runbook section 3). TODO (phase 2): custom firewalld service files vs
-  `--add-port`, decided at that first port.
-- TODO (phase 2): after the install, check with `ss -tlnp` which ports and interfaces splunkd really listens on.
+  for the standalone is opened at install (runbook section 3). Service files vs `--add-port`: decided in **ADR-045**
+  (custom service files, 2026-11-27).
+- Done 2026-11-27: `ss -tlnp` after the first start (ADR-045 context, `network.md`). 10.6 also listens on
+  `0.0.0.0:5432` (Postgres sidecar); firewalld blocks it.
 - Lockout safety: always check the zone offline before starting firewalld; break-glass is the Azure serial console.
 - Re-add `dhcpv6-client` if the VNet ever gets IPv6.
 - `gw-01`: Tailscale forwarding and firewalld interact (masquerade, Tailscale KB 1019); decide in Phase 6 if ever.
@@ -2209,4 +2212,113 @@ sudo firewall-cmd --reload
 - Azure serial console for Linux: <https://learn.microsoft.com/en-us/troubleshoot/azure/virtual-machines/linux/serial-console-linux> (URL to verify)
 
 ### Related
-- ADRs: ADR-006, ADR-024, ADR-028, ADR-036 · Issues: none
+- ADRs: ADR-006, ADR-024, ADR-028, ADR-036, ADR-045 · Issues: none
+
+## ADR-045: firewalld: one custom service file per Splunk port role
+
+- **Date:** 2026-11-27 · **Status:** Accepted · **Phase:** 2
+
+### Context
+- ADR-044 left open how Splunk ports are opened in firewalld. The first one is Splunk Web (TCP 8000) on `splk-sa-01`.
+- firewalld ships no Splunk service (`firewall-cmd --get-services` on `splk-sa-01`; the upstream `config/services`
+  list on `main`).
+- More Splunk ports follow in Phases 3–5 (8089, 9997, 8088, indexer and SHC replication, syslog on the HF), on about
+  10 nodes in several roles.
+- 10.6 listens on more than the documented ports: after the first start `ss -tlnp` showed `postgres` on
+  `0.0.0.0:5432` (storage sidecar) next to splunkd's 8000 and 8089. Every open port must be a deliberate choice.
+
+### Options considered
+| Option | Pros | Cons |
+|---|---|---|
+| **A: custom service files** `/etc/firewalld/services/splunk-<role>.xml`, source in `splunk/install/firewalld/` | `--list-services` reads as intent (`splunk-web ssh`); one reviewed definition reused on every node; diffable in git; easy to automate in Phase 6 | One file per service; a `--reload` before a new file can be used; changes go through the repo |
+| B: `--add-port=<port>/tcp` per node | One command, nothing to copy | `--list-ports` shows bare numbers; nothing in the repo to compare nodes against; drift across ~10 nodes is harder to spot |
+
+### Decision
+**A** (Samir, 2026-11-27). Names follow `splunk-<role>`; the first is `splunk-web` (TCP 8000), repo
+[`splunk-web.xml`](../splunk/install/firewalld/splunk-web.xml).
+```bash
+# <vm-name>: copy the repo file to /etc/firewalld/services/ (sudo tee, runbook section 3), then:
+sudo firewall-cmd --check-config && echo "config OK"   # stop on any error (ISS-022)
+sudo firewall-cmd --reload                               # loads the new definition
+sudo firewall-cmd --info-service=splunk-web
+sudo firewall-cmd --permanent --zone=public --add-service=splunk-web
+sudo firewall-cmd --reload
+sudo firewall-cmd --zone=public --list-services        # splunk-web ssh
+```
+`firewall-cmd --permanent --new-service-from-file=<file>` is the documented alternative to copy + reload.
+
+### Consequences
+- `splk-sa-01` (2026-11-27): `splunk-web` = `ports: 8000/tcp`; zone `public` = `splunk-web ssh`; firewalld `running`.
+  Splunk Web reachable from the laptop through Tailscale, with the NSG rule `Allow-SplunkWeb-From-Gw` (priority 120).
+- Two layers, observed with `firewall-cmd --set-log-denied=unicast` and `journalctl -kf`:
+  - Before the NSG rule: browser timeout and **no** firewalld log line. The NSG dropped the SYN before the VM.
+  - After it: `filter_IN_public_REJECT: IN=eth0 … SRC=10.10.5.10 DST=10.10.3.21 … TTL=127 … PROTO=TCP … DPT=8000 …
+    SYN`. Source = `gw-01` (SNAT); TTL 127 = Windows' 128 minus the `gw-01` hop.
+  - The browser still timed out: each source port retransmitted its SYN after 1, 2 and 4 s, so firewalld's ICMP
+    reject never came back through `gw-01`/Tailscale. **Behind the subnet router a REJECT looks like a DROP; the host
+    log, not the browser error, tells which layer blocked.**
+- XML comments are accepted, but must not contain `--` (ISS-022). Always `--check-config` before `--reload`.
+- `network.md`'s firewalld column names the service.
+- TODO (phase 3): `splunk-mgmt` (8089), `splunk-s2s` (9997), `splunk-hec` (8088) and replication services as the
+  roles appear.
+- TODO (phase 6): copy and enable the service files by automation.
+- Not in the docs: the file-name = service-name rule (observed: `splunk-web.xml` → `splunk-web`), and whether editing
+  a service with `firewall-cmd` rewrites the file. Edits go through the repo either way.
+
+### Sources
+- Observed on `splk-sa-01` 2026-11-27 (session 13 journal, runbook section 3).
+- firewalld.service(5): <https://firewalld.org/documentation/man-pages/firewalld.service.html> (verified 2026-11-27;
+  pages follow current upstream, the host runs 1.3.4)
+- Directories (`/etc/firewalld` overloads `/usr/lib/firewalld`):
+  <https://firewalld.org/documentation/configuration/directories.html> (verified 2026-11-27)
+- Add a service: <https://firewalld.org/documentation/howto/add-a-service.html> (verified 2026-11-27)
+- firewall-cmd(1) (`--new-service-from-file`, `--check-config`, `--set-log-denied`):
+  <https://firewalld.org/documentation/man-pages/firewall-cmd.html> (verified 2026-11-27)
+- Zone targets (`default` is like REJECT but allows ICMP): <https://firewalld.org/documentation/zone/options.html>
+  (verified 2026-11-27)
+- Upstream service definitions: <https://github.com/firewalld/firewalld/tree/main/config/services> (checked through
+  the GitHub API listing, 2026-11-27)
+
+### Related
+- ADRs: ADR-024, ADR-028, ADR-036, ADR-044, ADR-046 · Issues: ISS-022
+
+## ADR-046: Splunk Web: HTTP for the first login, HTTPS as the first lab_ app
+
+- **Date:** 2026-11-27 · **Status:** Accepted · **Phase:** 2
+
+### Context
+- Splunk Web in 10.6 serves plain HTTP by default: `enableSplunkWebSSL` "Default: false" (web.conf 10.6.1).
+- Path: laptop →(WireGuard)→ `gw-01` →(plain HTTP inside the VNet)→ `splk-sa-01:8000`. The admin login crosses the
+  last hop in clear. No public IPs; the NSG allows 8000 only from `gw-01` (ADR-045).
+- The next roadmap item is config layering (apps vs `etc/system/local`, `btool`). No `lab_` app exists yet; where
+  standalone apps live in the repo and `default/` vs `local/` (`.claude/rules/splunk-config.md`) are still open.
+- HTTPS uses the same port (8000), so firewalld and the NSG don't depend on this choice.
+
+### Options considered
+| Option | Pros | Cons |
+|---|---|---|
+| **A: HTTP for the first login, HTTPS as the first `lab_` app** | Today's goal stays tight; layering is learned on a real setting; HTTPS within a session or two | A short period of cleartext logins on the private VNet hop |
+| B: HTTPS now, in an app | Best practice from the first login | Forces the app-layout and `default/`/`local/` decisions today; self-signed certificate warning |
+| C: HTTP until Phase 6 | Simplest | Weeks of cleartext logins; the habit carries into Phase 3 nodes |
+
+### Decision
+**A** (Samir, 2026-11-27).
+
+### Consequences
+- `splk-sa-01` (2026-11-27): Splunk Web on HTTP 8000; first login at `http://splk-sa-01.splunklab.internal:8000`
+  ("Not secure" in the browser).
+- TODO (phase 2): `enableSplunkWebSSL = true` in the first `lab_` app on `splk-sa-01`, together with the app-layout and
+  `default/`/`local/` ADR; check with `splunk btool web list settings --debug`. Until Phase 6 the browser warns about
+  Splunk's self-signed certificate.
+- No change to ADR-045's `splunk-web` service or the NSG rule.
+- TODO (phase 6): certificates from a lab CA for Splunk Web and splunkd, and `cliVerifyServerName` (the CLI warns
+  that server hostname validation is off).
+
+### Sources
+- web.conf 10.6.1 (`enableSplunkWebSSL`):
+  <https://help.splunk.com/en/splunk-enterprise/administer/admin-manual/10.6/configuration-file-reference/10.6.1-configuration-file-reference/web.conf>
+  (verified 2026-11-27)
+- Splunk 10.6 docs on securing Splunk Web with HTTPS (URL to verify)
+
+### Related
+- ADRs: ADR-024, ADR-028, ADR-044, ADR-045 · Issues: none

@@ -8,7 +8,8 @@ Status: **Draft** (not yet reviewed) · **Reviewed** (Samir confirmed).
 ## Splunk (`notes/splunk/`)
 | Topic | File | Blueprint § | Status | Last verified |
 |---|---|---|---|---|
-| *(none yet; first notes come in Phase 2: config-files-precedence, indexes, licensing, users-roles-auth, forwarders, props-transforms, …)* | | | | |
+| Splunk 10.6 install on Rocky 9: RPM scripts, admin seed, first start, systemd | [`splunk/install-and-first-start.md`](splunk/install-and-first-start.md) | 1 | Draft | 2026-11-27 |
+| *(next in Phase 2: config-files-precedence, indexes, licensing, users-roles-auth, forwarders, props-transforms, …)* | | | | |
 
 ## Azure (`notes/azure/`)
 | Topic | File | Status | Last verified |
@@ -31,5 +32,5 @@ Status: **Draft** (not yet reviewed) · **Reviewed** (Samir confirmed).
 |---|---|---|---|
 | Tailscale tailnet policy (tags, grants, auto-approvers, tests) | [`linux/tailscale-tailnet-policy.md`](linux/tailscale-tailnet-policy.md) | Reviewed | 2026-11-24 |
 | Tailscale subnet router (`gw-01`: forwarding, routes, SNAT) | [`linux/tailscale-subnet-router.md`](linux/tailscale-subnet-router.md) | Reviewed | 2026-11-24 |
-| Splunk OS prep: THP, limits (systemd drop-in), mount ordering, `splunk` account | [`linux/splunk-os-prep.md`](linux/splunk-os-prep.md) | Draft | 2026-11-26 |
-| firewalld on Splunk nodes (offline check, permanent vs runtime, NSG + host) | [`linux/firewalld.md`](linux/firewalld.md) | Draft | 2026-11-26 |
+| Splunk OS prep: THP, limits (systemd drop-in), mount ordering, `splunk` account | [`linux/splunk-os-prep.md`](linux/splunk-os-prep.md) | Draft | 2026-11-27 |
+| firewalld on Splunk nodes (offline check, service files, NSG + host, which layer blocks) | [`linux/firewalld.md`](linux/firewalld.md) | Draft | 2026-11-27 |
