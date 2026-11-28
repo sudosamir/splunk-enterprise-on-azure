@@ -11,6 +11,7 @@ paths:
 |---|---|
 | `docs/status.md` | **Replace** content each session (keep it short: it is imported into every session). No history. |
 | `docs/journal/YYYY-MM-DD-NN-phaseN-<topic>.md` | One per session, from `docs/templates/journal-entry.md`. NN = session number (highest + 1). History lives here. Screenshots: `screenshots/<same name>/` (ADR-033). |
+| `docs/prep/phase-N/NN-<topic>.md` | One pre-read per session (ADR-049), from `docs/templates/session-prep.md`. Written at `/session-end` for the next session; updated at `/session-start` if the plan changes. About one screen: plan, short theory, words to know, 2–3 checked doc links. Add its row to `docs/prep/README.md`. |
 | `docs/decisions.md` | Append ADRs from `docs/templates/adr.md`. Sequential IDs (`ADR-0XX`), never renumber. Update the index table. To change a decision, write a new ADR and mark the old one `Superseded by ADR-0XX`. |
 | `docs/issues.md` | Append from `docs/templates/issue.md`. Sequential IDs (`ISS-0XX`). Update the index table. Exact error text, redacted. |
 | `docs/roadmap.md` | Tick checkboxes; add items when scope changes (record why in the journal). |

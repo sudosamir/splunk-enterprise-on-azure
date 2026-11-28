@@ -9,8 +9,10 @@ How to work with me: `.claude/rules/mentoring.md` · What never goes in git: `.c
 (both always loaded). Path-scoped rules load for `docs/`, `notes/`, `splunk/`, `infra/`, `scripts/`.
 
 ## Session ritual
-- **Start:** `/session-start`: recap from status, journal, issues and Proposed ADRs; agree today's goal.
-- **End:** `/session-end`: update status/journal/ADRs/issues/notes/reading list/roadmap, cost check, leak check, commit on OK.
+- **Start:** `/session-start`: phase progress table; recap from status, journal, issues and Proposed ADRs; today's
+  prep file (`docs/prep/`, ADR-049); agree today's goal.
+- **End:** `/session-end`: update status/journal/ADRs/issues/notes/reading list/roadmap, phase progress table,
+  prep file for the next session, cost check, leak check, commit on OK.
 - Mid-session: `/log-decision`, `/log-issue`, `/write-note`. To verify a claim against official docs, use the `docs-verifier` agent.
 
 ## Never forget
@@ -36,17 +38,18 @@ How to work with me: `.claude/rules/mentoring.md` · What never goes in git: `.c
 | `docs/decisions.md` | ADR log (read the index; don't load it all unless needed) |
 | `docs/issues.md` | Troubleshooting log (symptom → cause → fix → lesson) |
 | `docs/journal/` | One entry per session (history) |
+| `docs/prep/` | One pre-read per session, by phase: plan, short theory, 2–3 doc links (ADR-049) |
 | `docs/project-brief.md` | Goals, background, scope, constraints (stable) |
 | `docs/azure-environment.md` | Subscription policies, quotas, billing behavior |
 | `docs/architecture/` | `topology.md`, `network.md`, `sizing.md` |
 | `docs/exam/splk-1003-blueprint-map.md` | Blueprint sections → phase → notes |
 | `docs/reading-list.md` | Every official doc page we read, by topic, with where it's cited and when it was last checked |
-| `docs/templates/` | ADR, issue, journal, note templates |
+| `docs/templates/` | ADR, issue, journal, note, session-prep templates |
 | `docs/runbooks/` | Operational how-tos (added as we build) |
 | `notes/` | Samir's lookup cards (Claude drafts, Samir reviews) |
 | `infra/azure/` | Portal build log + az CLI snippets; `infra/terraform/` in Phase 6 |
 | `infra/tailscale/` | Tailnet policy file `policy.hujson`, source of truth, pasted into the console (ADR-032) |
-| `splunk/` | Config as code: `deployment-apps/` (DS), `manager-apps/` (CM), `shcluster-apps/` (Deployer), `install/` |
+| `splunk/` | Config as code: `apps/` (installed by hand, ADR-047), `deployment-apps/` (DS), `manager-apps/` (CM), `shcluster-apps/` (Deployer), `install/` |
 | `scripts/` | Lab ops + `check-public-safe.sh` (pre-commit leak check) |
 | `secrets/` | Gitignored; Claude has no access |
 | `screenshots/` | Raw screenshots, gitignored (README only). Cleaned copies for guides go in `docs/images/` (ADR-033) |

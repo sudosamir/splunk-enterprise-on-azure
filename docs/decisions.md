@@ -52,6 +52,9 @@ Source URLs were opened and checked on 2026-11-21 unless marked otherwise.
 | [ADR-044](#adr-044-host-firewall-firewalld-on-every-splunk-node-zone-trimmed-to-ssh) | Host firewall: firewalld on every Splunk node, zone trimmed to ssh | 2026-11-26 | Accepted | 2 |
 | [ADR-045](#adr-045-firewalld-one-custom-service-file-per-splunk-port-role) | firewalld: one custom service file per Splunk port role | 2026-11-27 | Accepted | 2 |
 | [ADR-046](#adr-046-splunk-web-http-for-the-first-login-https-as-the-first-lab_-app) | Splunk Web: HTTP for the first login, HTTPS as the first lab_ app | 2026-11-27 | Accepted | 2 |
+| [ADR-047](#adr-047-directly-installed-apps-repo-directory-splunkapps) | Directly installed apps: repo directory splunk/apps/ | 2026-11-28 | Accepted | 2 |
+| [ADR-048](#adr-048-lab_-apps-ship-settings-in-default-local-stays-out-of-the-repo) | lab_ apps ship settings in default/; local/ stays out of the repo | 2026-11-28 | Accepted | 2 |
+| [ADR-049](#adr-049-session-prep-files-and-a-phase-progress-table-at-session-start-and-end) | Session prep files and a phase progress table at session start and end | 2026-11-28 | Accepted | 2 |
 
 ---
 
@@ -2318,7 +2321,177 @@ sudo firewall-cmd --zone=public --list-services        # splunk-web ssh
 - web.conf 10.6.1 (`enableSplunkWebSSL`):
   <https://help.splunk.com/en/splunk-enterprise/administer/admin-manual/10.6/configuration-file-reference/10.6.1-configuration-file-reference/web.conf>
   (verified 2026-11-27)
-- Splunk 10.6 docs on securing Splunk Web with HTTPS (URL to verify)
+- Turn on HTTPS encryption for Splunk Web using the web.conf configuration file, 10.6:
+  <https://help.splunk.com/en/splunk-enterprise/administer/manage-users-and-security/10.6/secure-communications-between-splunk-web-and-your-browser/turn-on-https-encryption-for-splunk-web-using-the-web.conf-configuration-file>
+  (verified 2026-11-28)
 
 ### Related
-- ADRs: ADR-024, ADR-028, ADR-044, ADR-045 · Issues: none
+- ADRs: ADR-024, ADR-028, ADR-044, ADR-045, ADR-047 · Issues: none
+
+## ADR-047: Directly installed apps: repo directory splunk/apps/
+
+- **Date:** 2026-11-28 · **Status:** Accepted · **Phase:** 2
+
+### Context
+- All Splunk config lives in `lab_` apps (`.claude/rules/splunk-config.md`). The repo has one directory per push
+  mechanism: `deployment-apps/` (DS → UFs/HF), `manager-apps/` (CM → peers), `shcluster-apps/` (Deployer → SHC
+  members).
+- Some instances get their apps from **no** push mechanism: the standalone `splk-sa-01` now (ADR-036), and from Phase 3
+  the management nodes' own config (DS, CM, Deployer, LM, MC), placed in their own `$SPLUNK_HOME/etc/apps/`. The repo
+  has no home for these.
+- The first such app turns on HTTPS for Splunk Web (ADR-046). The 10.6 HTTPS page allows `web.conf` in "a custom
+  application directory in the `$SPLUNK_HOME/etc/apps/`"; `web.conf` is evaluated in the global context.
+- `default/` vs `local/` inside our apps is a separate decision (still open on 2026-11-28).
+
+### Options considered
+| Option | Pros | Cons |
+|---|---|---|
+| **A: `splunk/apps/`** → `$SPLUNK_HOME/etc/apps/` | Mirrors the server path, like the other three directories; reused from Phase 3 for the management nodes; not tied to the throwaway host | Nothing deploys it automatically; the README must say so |
+| B: `splunk/standalone-apps/` | Obvious in Phase 2 | Name goes stale when `splk-sa-01` is retired (ADR-036); the same need returns on the management nodes under a misleading name |
+| C: `splunk/deployment-apps/`, served by the DS later | No new directory | Breaks "DS → UFs/HF only"; no DS exists yet |
+
+### Decision
+**A** (Samir, 2026-11-28). `splunk/apps/<app>/` in the repo is copied to `$SPLUNK_HOME/etc/apps/<app>/` by hand (later
+by script), owned by `splunk:splunk`. Apps are single-purpose. The first is **`lab_web_ssl`** (Samir, 2026-11-28): it
+fits every full instance that runs Splunk Web. Rejected names: `lab_all_web_ssl` ("all" implies forwarders, which have
+no Splunk Web), `lab_search_web_ssl` (the CM, DS and MC run Splunk Web too).
+
+### Consequences
+- `splunk/README.md` and the splunk-config rule have a row: `splunk/apps/` | by hand / script |
+  `$SPLUNK_HOME/etc/apps/` | standalone; from Phase 3 the management nodes' own config.
+- Without a push mechanism, drift between the repo and a host shows only through `diff` and `btool --debug`.
+  TODO (phase 6): deploy by automation.
+- An app needed in two places (e.g. `lab_web_ssl` on the management nodes and, through the deployer, on SHC members)
+  would exist twice. TODO (phase 5): decide how to keep one source (script copy vs symlink).
+- TODO (phase 6): `lab_web_ssl` gets the lab CA certificate paths; `sslPassword` never goes into the repo. In 10.6 a
+  certificate used only for Splunk Web must carry only the "Server Auth" EKU.
+
+### Sources
+- Configuration file directories, 10.6:
+  <https://help.splunk.com/en/splunk-enterprise/administer/admin-manual/10.6/administer-splunk-enterprise-with-configuration-files/configuration-file-directories>
+  (verified 2026-11-28)
+- Configuration file precedence, 10.6 (global context; `web.conf` in the global list):
+  <https://help.splunk.com/en/splunk-enterprise/administer/admin-manual/10.6/administer-splunk-enterprise-with-configuration-files/configuration-file-precedence>
+  (verified 2026-11-28)
+- Turn on HTTPS encryption for Splunk Web using the web.conf configuration file, 10.6:
+  <https://help.splunk.com/en/splunk-enterprise/administer/manage-users-and-security/10.6/secure-communications-between-splunk-web-and-your-browser/turn-on-https-encryption-for-splunk-web-using-the-web.conf-configuration-file>
+  (verified 2026-11-28)
+- Known issue, 10.6 (Splunk Web certificates and the "Server Auth" EKU):
+  <https://help.splunk.com/en/splunk-enterprise/release-notes-and-updates/release-notes/10.6/known-issues-for-this-release/third-party-certificate-authorities-cease-issuing-certificates-with-serverauth-and-clientauth-eku-extensions>
+  (verified 2026-11-28)
+
+### Related
+- ADRs: ADR-036, ADR-046, ADR-048 · Issues: none
+
+## ADR-048: lab_ apps ship settings in default/; local/ stays out of the repo
+
+- **Date:** 2026-11-28 · **Status:** Accepted · **Phase:** 2
+
+### Context
+- The splunk-config rule left `default/` vs `local/` open until the first app (ADR-047: `lab_web_ssl`). It also said
+  Splunk's base-config apps ship in `local/`: no official page says so (community threads only), so it is no basis.
+- No 10.6 product page states a general rule for custom apps. Each push mechanism treats `local/` differently:
+  - deployer: `merge_to_default` merges `local/` into `default/`; members' `local/` is left alone
+  - agent management (DS): overwrites everything, local content included, unless `excludeFromUpdate`
+  - cluster manager: `peer-apps` "gets overwritten in its entirety"; "do not edit" on peers
+- Global precedence: `system/local` > every app's `local/` > every app's `default/` > `system/default`. Ties between
+  apps go by ASCII order of the app directory name, uppercase first: `Splunk_TA_nix` beats `lab_*` in the same layer.
+- UI/CLI edits go to the current app's `local/` or to `etc/system/local`.
+
+### Options considered
+| Option | Pros | Cons |
+|---|---|---|
+| **A: `default/`; no `local/` in our apps in the repo** | Matches the deployer's merge model; on a host, a `local/` always means a runtime change, so drift is visible; one convention in all four repo directories | Our `default/` loses to any `local/` and to uppercase-named apps' `default/` |
+| B: `local/` for everything | Beats every app's `default/`, `Splunk_TA_*` included | Not in official docs; UI edits rewrite our shipped files in place; the deployer merges it into `default/` on SHC members anyway; reportedly rejected by Cloud vetting (not verified) |
+| C: mixed, per app | Precedence where an app needs it | Two conventions; effective values harder to reason about |
+
+### Decision
+**A** (Samir, 2026-11-28).
+- `lab_` apps ship every setting in `default/`, in every repo directory, and never contain `local/` in the repo.
+- On a host, a `local/` file in a `lab_` app (or a matching entry in `etc/system/local`) is a runtime UI/CLI change:
+  fold it back into the repo's `default/`, then remove it from the host.
+- **Exception:** changes to a **third-party app** (add-on) go in that app's own `local/`, committed with the add-on;
+  decided per case and checked with `btool`.
+
+### Consequences
+- Every change ends with `splunk btool <conf> list --debug`: anything in a `local/` (incl. what the first start wrote
+  to `etc/system/local`) beats our `default/`.
+- Drift check on a host: `find $SPLUNK_HOME/etc/apps/lab_* -path '*/local/*'` returns nothing.
+- `lab_web_ssl` = `default/app.conf` + `default/web.conf`.
+- Phase 3 (DS): a redeploy deletes host-side `local/` content (no `excludeFromUpdate` in our serverclasses), so runtime
+  edits on UFs/HF don't survive, by design. Phase 5 (SHC): members' `local/` keeps user and runtime changes.
+- The splunk-config rule states this decision and drops the base-config claim; the `splunk/README.md` TODO is gone.
+- TODO (phase 2, first add-on): verify in the add-on docs that the add-on's own `local/` is the documented place for
+  changes.
+- Not verified: Cloud vetting's "Must not include: local directory" (search snippet only; the page body did not load).
+  Splunk Cloud is out of scope (ADR-008).
+
+### Sources
+- Configuration file precedence, 10.6:
+  <https://help.splunk.com/en/splunk-enterprise/administer/admin-manual/10.6/administer-splunk-enterprise-with-configuration-files/configuration-file-precedence>
+  (verified 2026-11-28)
+- Configuration file directories, 10.6 (UI edits → the app's `local/` or `etc/system/local`):
+  <https://help.splunk.com/en/splunk-enterprise/administer/admin-manual/10.6/administer-splunk-enterprise-with-configuration-files/configuration-file-directories>
+  (verified 2026-11-28)
+- Use the deployer to distribute apps and configuration updates, 10.6 (`merge_to_default`):
+  <https://help.splunk.com/en/splunk-enterprise/administer/distributed-search/10.6/update-search-head-cluster-members/use-the-deployer-to-distribute-apps-and-configuration-updates>
+  (verified 2026-11-28)
+- Protect content during app updates, 10.6 (`excludeFromUpdate`):
+  <https://help.splunk.com/splunk-enterprise/administer/update-your-deployment/10.6/deploy-apps/protect-content-during-app-updates>
+  (verified 2026-11-28)
+- Update common peer configurations and apps, 10.6:
+  <https://help.splunk.com/en/splunk-enterprise/administer/manage-indexers-and-indexer-clusters/10.6/configure-the-peers/update-common-peer-configurations-and-apps>
+  (verified 2026-11-28)
+- Manage common configurations across all peers, 10.6:
+  <https://help.splunk.com/en/splunk-enterprise/administer/manage-indexers-and-indexer-clusters/10.6/configure-the-peers/manage-common-configurations-across-all-peers>
+  (verified 2026-11-28)
+- Cloud-ready apps: <https://dev.splunk.com/enterprise/docs/planapps/cloudready> (page body did not load; search snippet
+  only, not verified)
+
+### Related
+- ADRs: ADR-008, ADR-046, ADR-047 · Issues: none
+
+## ADR-049: Session prep files and a phase progress table at session start and end
+
+- **Date:** 2026-11-28 · **Status:** Accepted · **Phase:** 2
+
+### Context
+- After session 14 Samir said they had mostly copy-pasted the session without understanding it (config layering,
+  `btool`, the two `lab_` apps). Earlier feedback (sessions 06–07) already asked for the model first, then explained
+  commands.
+- Samir asked for two changes: see the current phase's progress at the start and the end of every session, and read
+  a short pre-class file before each session: the plan, how we'll do it, short theory and 2–3 official doc links.
+- Existing session docs: `docs/status.md` (now), `docs/journal/` (what happened), `docs/roadmap.md` (phase items).
+  None of them is a pre-read.
+
+### Options considered
+| Option | Pros | Cons |
+|---|---|---|
+| **When A: written at `/session-end` for the next session** | Context is fresh; Samir can read it before sitting down | The plan can change; the file then needs an update |
+| When B: written at `/session-start` | Always matches the day's goal | No reading beforehand; every session starts with reading time |
+| **Where A: `docs/prep/phase-N/NN-<topic>.md`** | Sorted by phase, then session; pairs with the journal by session number | The date isn't in the name (it is inside the file) |
+| Where B: flat `docs/prep/`, journal-style names | Same name as the journal entry | One long list; the date isn't known yet at `/session-end` |
+| Where C: top-level `prep/` | More visible, like `notes/` | `notes/` are durable cards; prep files are per session, like the journal in `docs/` |
+
+### Decision
+**When A** and **Where A** (Samir, 2026-11-28).
+- Template [`docs/templates/session-prep.md`](templates/session-prep.md): header (phase, roadmap items, blueprint,
+  goal, lab cost), Theory in 5 minutes, Words to know, Plan (what and how), Think about before we start, Read first
+  (2–3 doc links). About one screen.
+- Index: [`docs/prep/README.md`](prep/README.md).
+- Both session skills show a **phase progress table** for the current phase (`# | Item | Status`, with `✅ done
+  (session NN)`, `🔶 partly: <what's left>`, `⬜`, and **next** on the planned items), built from `docs/roadmap.md`.
+
+### Consequences
+- `/session-start`: progress table first, then the recap, then the goal from the prep file (updated, with
+  **Updated** set, if the plan changes). If no prep file exists, it writes one once the goal is agreed.
+- `/session-end`: new steps 9 (progress table) and 10 (prep file for the next session); a few more minutes per session.
+- A prep file is a plan, not a record. The journal records what happened.
+- Doc links in prep files follow the usual rule: opened and checked, or marked `(URL to verify)`.
+- `CLAUDE.md` (session ritual, "where things live") and `.claude/rules/docs-and-notes.md` mention `docs/prep/`.
+
+### Sources
+- Samir's request in session 14 (2026-11-28); no external docs.
+
+### Related
+- ADRs: ADR-031, ADR-033 · Issues: none

@@ -57,6 +57,10 @@ Why 2 vCPU / 8 GB is acceptable here:
   allows very few concurrent searches (scheduled + ad hoc). Watch it in the Monitoring Console, and keep scheduled searches few.
 - Expect slow searches on bigger time ranges and slow bundle replication. This is a learning environment, not a benchmark.
 - Expect Splunk to log warnings about being below the recommended resources.
+- Observed on `splk-sa-01` (D2s_v6, Standard SSD; session 14): the health report's **IOWait** turns red about 2 min
+  after each splunkd start (average iowait 13–23 % on 11-27; red threshold 3 %, `health.conf` `[feature:iowait]`
+  defaults), then settles to yellow blips at 1–2 %. Defaults kept: a red at start-up is expected here. A lasting red on
+  a busy indexer (Phase 4) would mean the disks can't keep up.
 
 ## When to resize
 - Skipped scheduled searches or queued searches in the MC → reduce scheduled searches first. Resizing isn't possible within the policy anyway.

@@ -27,6 +27,8 @@ Problems we hit, why they happened, how we fixed them, and what to remember. New
 | [ISS-020](#iss-020-always-allow-clicks-rewrote-the-committed-claudesettingsjson-broad-az-disk--one-off-rules) | 2026-11-26 | 2 | Claude Code permissions | "Always allow" clicks rewrote the committed `.claude/settings.json` (broad `az disk *`, one-off rules) | Workaround |
 | [ISS-021](#iss-021-mobaxterm-ssh-splk-sa-01-could-not-resolve-hostname-while-ping-by-ip-works) | 2026-11-26 | 2 | SSH client (MobaXterm) / split DNS | MobaXterm `ssh splk-sa-01`: "Could not resolve hostname" while ping by IP works | Resolved |
 | [ISS-022](#iss-022-firewalld-invalid_service-not-well-formed-a-double-hyphen-inside-an-xml-comment) | 2026-11-27 | 2 | firewalld | `INVALID_SERVICE … not well-formed`: a `--` inside an XML comment | Resolved |
+| [ISS-023](#iss-023-checks-right-after-systemctl-restart-splunkd-returned-000-splunkd-not-listening-yet) | 2026-11-28 | 2 | splunkd / systemd | Checks right after `systemctl restart Splunkd` returned `000`: splunkd not listening yet | Resolved |
+| [ISS-024](#iss-024-_internal-timeline-seemed-to-stop-at-1016-results-paginated-at-20-rows) | 2026-11-28 | 2 | Splunk Web (search) | `_internal` timeline seemed to stop at 10:16: results paginated at 20 rows | Resolved |
 
 > Dates: these seven came up during the 2026-11-20/21 planning sessions; exact day per issue was not recorded.
 
@@ -1103,3 +1105,89 @@ applying: `firewall-cmd --check-config && firewall-cmd --reload`. A well-formed 
   <https://firewalld.org/documentation/man-pages/firewall-cmd.html> (verified 2026-11-27)
 - XML 1.0, section 2.5 Comments: the string `--` must not occur within comments: <https://www.w3.org/TR/xml/#sec-comments>
   (URL to verify)
+
+## ISS-023: Checks right after systemctl restart Splunkd returned 000: splunkd not listening yet
+
+- **Date:** 2026-11-28
+- **Phase:** 2
+- **Component:** splunkd / systemd (`Splunkd.service`)
+- **Status:** Resolved
+
+### Symptom
+```
+$ sudo systemctl restart Splunkd
+# wait ~20 s: "active" comes before "ready" (Block A)
+$ sudo ss -tlnp | grep ':8000 '
+$ curl -sk -o /dev/null -w 'https %{http_code}\n' https://localhost:8000/
+https 000
+$ curl -s  -o /dev/null -w 'http  %{http_code}\n' http://localhost:8000/
+http  000
+$ echo | openssl s_client -connect localhost:8000 2>/dev/null | openssl x509 -noout -subject -issuer -enddate
+Could not find certificate from <stdin>
+```
+
+### Environment
+`splk-sa-01`, Splunk 10.6.2.5 under systemd (`enable boot-start -systemd-managed 1`), session 14. The block was pasted
+into the shell in one go after enabling HTTPS (`lab_web_ssl`).
+
+### Root cause
+The pause was only a **comment** (`# wait ~20 s`), so the checks ran immediately after `systemctl restart` returned.
+systemd marks `Splunkd` `active` when the process is started, not when splunkd listens: in the boot test the unit was
+`active` at 10:16:02 and splunkd logged its first lines (ulimit) at 10:16:17. Nothing listened on 8000 yet, so `ss`
+printed nothing and `curl`/`openssl` got no connection. Not an HTTPS problem.
+
+### Fix
+```
+# splk-sa-01: wait for real
+sudo systemctl restart Splunkd && sleep 30 && curl -sk -o /dev/null -w 'https %{http_code}\n' https://localhost:8000/
+```
+
+### Verification
+Re-run a minute later: `active`, `LISTEN 0 128 0.0.0.0:8000 … splunkd`, `https 303`. The second restart (for
+`lab_alert_email`) with `sleep 30` returned `https 303` on the first try.
+
+### Lesson
+`systemctl is-active` = "process started", not "splunkd ready". Pasted blocks run without pauses: put a real `sleep` (or
+a retry loop on port 8089/8000) after a restart. TODO (phase 6): scripts wait for the port, not for the unit state.
+
+### Sources
+- Observed on `splk-sa-01` 2026-11-28 (session 14 journal).
+
+## ISS-024: _internal timeline seemed to stop at 10:16: results paginated at 20 rows
+
+- **Date:** 2026-11-28
+- **Phase:** 2
+- **Component:** Splunk Web (search, Statistics tab)
+- **Status:** Resolved
+
+### Symptom
+An `_internal` search over `health.log` (IOWait color changes) and splunkd start lines showed rows from 11-27 and the
+10:16 start on 11-28, then nothing, although `health.log` on disk had IOWait changes at 11:06–11:08 and there were
+three more starts that morning. It looked as if `_internal` had stopped indexing.
+
+### Environment
+Splunk Web 10.6.2.5 on `splk-sa-01`, Search app, Statistics tab, default "Show: 20 Per Page". Session 14.
+
+### Root cause
+The result table was paginated: the copied output was exactly 20 rows, i.e. page 1. Later rows were on page 2.
+Indexing was fine.
+
+### Fix
+```
+index=_internal earliest=-60m
+| stats count latest(_time) as latest by source
+| eval latest=strftime(latest, "%H:%M:%S")
+| sort - count
+```
+Latest events seconds old for `splunkd.log`, `health.log` and the other sources: indexing works. For long tables, set
+"Show: 100 Per Page" or check the page count before reading the last row.
+
+### Verification
+41 sources with events in the last hour; `health.log` latest 11:13:09, `splunkd.log` 11:13:19 (search at 11:13).
+
+### Lesson
+Before concluding "data stopped", check the row count against the page size. A quick `stats latest(_time) by source`
+is the fastest indexing health check.
+
+### Sources
+- Observed on `splk-sa-01` 2026-11-28 (session 14 journal).
