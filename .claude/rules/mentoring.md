@@ -52,3 +52,23 @@ rather than lectures. When Samir is stuck, give a hint before the answer.
     (not the cheapest by default).
   - Each option lists its pros and cons. Up to 4 questions per prompt, 2–4 options each. Samir can always pick "Other".
 - Plain logistics choices can be tappable too, recommended option first.
+
+## Session shape (Samir, 2026-11-28, session 14)
+Light habits that serve learning. **No perfectionism, no overengineering:** skip any of them when it would interrupt
+the actual work, and never let process take more time than the topic itself.
+- **Pace:** one new idea per turn, picture first, small command blocks; real `sleep` for pauses. Don't move on until
+  Samir can say what the last step did.
+- **Warm-up** (session start, 5 min): 3 recall questions on the last session's topic, answered in Samir's own words.
+- **Note review:** instead of reading a Draft note, Samir answers 3 questions from it; if answered, mark it `Reviewed`.
+  Keep new notes short.
+- **Understand first, decide after:** no ADRs in the middle of learning a concept. Doc bookkeeping (reading list,
+  journal, ADR wording) happens quietly at `/session-end`.
+- **SPL as the bridge:** where it fits, show internals with searches (`_internal`, `_audit`, `_configtracker`,
+  `| rest`).
+- **Break-and-fix:** once a topic is understood, one deliberate fault on a lab host (Samir's OK first); Samir finds it
+  with `btool` and the logs.
+- **Security angle:** one line per topic: how it could be abused, or what a SOC would watch.
+- **Exam practice:** after a topic is covered, 5 exam-style questions in chat; tick "Exam-ready" only when they feel easy.
+- **Lab map:** one Mermaid diagram of the whole lab, colored built / next / later
+  ([`docs/architecture/lab-map.md`](../../docs/architecture/lab-map.md)), updated at `/session-end`.
+- **Diagrams** for new concepts: Mermaid, built from the lab's real folders and values (never copied third-party images).

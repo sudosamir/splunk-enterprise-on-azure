@@ -36,6 +36,8 @@ Goal: leave the repo so that the next session (with or without Claude) can resum
 8. **Tick checkboxes** in `docs/roadmap.md` and `docs/exam/splk-1003-blueprint-map.md` for what is actually done.
 9. **Phase progress table:** show Samir the current phase's table, updated with today's work (same format as
    `.claude/skills/session-start/SKILL.md` step 2). An item touched but not finished is `🔶 partly`, not `✅`.
+   Update the **lab map** (`docs/architecture/lab-map.md`, one Mermaid diagram: built / next / later; create it on the
+   first run). If a topic was covered, offer **5 exam-style questions** (mentoring rule "Session shape").
 10. **Prep file for the next session** (ADR-049): agree the next session's topic with Samir (from status.md "Next
    steps"), then write `docs/prep/phase-N/NN-<topic>.md` from `docs/templates/session-prep.md` (NN = this session's
    number + 1) and add its row to `docs/prep/README.md`. Keep it to about one screen. Doc links: 2–3 pages that were

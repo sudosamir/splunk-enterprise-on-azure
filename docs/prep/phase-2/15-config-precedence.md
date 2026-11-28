@@ -72,6 +72,10 @@ flowchart LR
   the files on disk, so it shows what Splunk *will* use after a restart.
 - Searches, dashboards and other knowledge objects follow a different order (app/user context): a later topic.
 
+**Security angle:** a file in `etc/system/local` silently beats every app, so a careless or malicious change there
+overrides what's in git. `btool --debug` shows which file wins; the `_configtracker` index records `.conf` changes
+(we'll search it in the session).
+
 **Last session's two apps, in one line each:** `lab_web_ssl` turns HTTPS on for Splunk Web (`web.conf`);
 `lab_alert_email` stops Splunk from emailing search results (`alert_actions.conf`, `deny_all`). That removed the bell
 warning "empty allowedDomainList".

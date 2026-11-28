@@ -32,7 +32,9 @@ Goal: get both of us back into context in under a minute, then agree on one goal
    - If none exists: propose one goal (a concrete milestone, not a time box) plus the official doc page we start
      from; once Samir agrees, write the prep file from `docs/templates/session-prep.md`, add its row to
      `docs/prep/README.md`, and give Samir a moment to read it before the first hands-on step.
-5. Offer (don't run unasked) a **read-only lab check**:
+5. **Warm-up** (mentoring rule "Session shape", 5 min): 3 recall questions on the last session's topic; if a Draft
+   note exists, 3 questions from one of them (answered → `Status: Reviewed`). Skip if Samir wants to start right away.
+6. Offer (don't run unasked) a **read-only lab check**:
    ```bash
    az account show --subscription "Samir" --query name -o tsv
    az vm list -d --subscription "Samir" -o table

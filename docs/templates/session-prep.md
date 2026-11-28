@@ -16,6 +16,8 @@ memorize. Doc links: 2–3 at most, only pages that were opened and checked (els
 <One small diagram or table first. Then 4–8 short bullets: what it is, how it works, why it matters, what breaks
 if it's done wrong.>
 
+**Security angle:** <one line: how this could be abused, or what a SOC would watch>
+
 ## Words to know
 | Term | Meaning |
 |---|---|

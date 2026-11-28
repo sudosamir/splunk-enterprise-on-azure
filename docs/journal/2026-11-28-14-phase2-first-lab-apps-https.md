@@ -71,6 +71,9 @@
 - ADR-048: `lab_` apps ship settings in `default/`; `local/` stays out of the repo
 - ADR-049: Session prep files and a phase progress table at session start and end
 - Not an ADR: `lab_alert_email` with `deny_all` (Samir chose to do it in this session; value from the 10.6.2.5 spec).
+- Not an ADR (Samir, "no perfectionism, learning first"): learning habits in the mentoring rule ("Session shape"):
+  warm-up recall, 3-question note reviews, understand before deciding, SPL as the bridge, break-and-fix, security angle,
+  exam practice, lab map, diagrams. Prep file 15 got diagrams and a security angle.
 
 ## Notes written or updated
 - No note: the config-precedence note waits until Samir understands it (after session 15).
