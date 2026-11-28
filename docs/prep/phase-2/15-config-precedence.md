@@ -22,18 +22,51 @@ Where things live on the server:
     ├── log/splunk/               Splunk's own logs (splunkd.log, health.log, ...) → index _internal
     └── lib/splunk/               the indexes (your data)
 ```
-Which copy wins when the same setting appears twice (server-wide settings such as `web.conf`):
+**Which copy wins:** the real folders on `splk-sa-01` (session 14), numbered from ① = wins over everything to
+⑥ = loses to everything. Other apps and folders are left out.
+```mermaid
+flowchart TD
+    H["$SPLUNK_HOME = /opt/splunk"] --> E["etc/"]
+    E --> S["system/"]
+    E --> A["apps/"]
+    S --> SL["① system/local"]
+    S --> SD["⑥ system/default"]
+    A --> LA["learned/"]
+    A --> SI["splunk_instrumentation/"]
+    A --> AE["lab_alert_email/"]
+    A --> WS["lab_web_ssl/"]
+    LA --> LAL["② learned/local"]
+    SI --> SIL["③ splunk_instrumentation/local"]
+    AE --> AED["④ lab_alert_email/default"]
+    WS --> WSD["⑤ lab_web_ssl/default"]
+    classDef loc fill:#f6c177,color:#000,stroke:#b07a1e
+    classDef dflt fill:#9ccfa0,color:#000,stroke:#3f7d45
+    class SL,LAL,SIL loc
+    class SD,AED,WSD dflt
+```
+- Order: `system/local` → every app's `local/` → every app's `default/` → `system/default`.
+- Same level, two apps: the app name that sorts first wins (ASCII: `lab_alert_email` before `lab_web_ssl` before
+  `learned`). **Uppercase sorts before lowercase**, so a future `Splunk_TA_nix/default` would beat our `lab_` apps.
 
-| Level | Folder | Wins over |
-|---|---|---|
-| 1 (highest) | `etc/system/local` | everything below |
-| 2 | `etc/apps/*/local` | levels 3 and 4 |
-| 3 | `etc/apps/*/default` | level 4 |
-| 4 (lowest) | `etc/system/default` | nothing |
-
-- Splunk reads **every** copy of a file (all `web.conf` files) and merges them into one result.
-- The merge is **per setting**: a file only wins for the settings it actually contains.
-- Two apps on the same level: the app name that sorts first wins (uppercase before lowercase).
+**Merged per setting:** the three `web.conf` files on `splk-sa-01` and what Splunk makes of them.
+```mermaid
+flowchart LR
+    F1["① system/local/web.conf<br/>[expose:...] stanzas only<br/>(written by Splunk at first start)"]
+    F5["⑤ lab_web_ssl/default/web.conf<br/>[settings]<br/>enableSplunkWebSSL = true"]
+    F6["⑥ system/default/web.conf<br/>[settings]<br/>enableSplunkWebSSL = false<br/>httpport = 8000"]
+    R["What Splunk uses (btool --debug)<br/>[settings] enableSplunkWebSSL = true ← ⑤<br/>[settings] httpport = 8000 ← ⑥<br/>[expose:...] stanzas ← ①"]
+    F1 --> R
+    F5 --> R
+    F6 --> R
+    classDef loc fill:#f6c177,color:#000,stroke:#b07a1e
+    classDef dflt fill:#9ccfa0,color:#000,stroke:#3f7d45
+    classDef res fill:#a6c8ff,color:#000,stroke:#3a6db3
+    class F1 loc
+    class F5,F6 dflt
+    class R res
+```
+- ① is the highest level but doesn't contain `enableSplunkWebSSL`, so it has no say on that setting.
+- ⑤ and ⑥ both set it; ⑤ is higher, so `true` wins. Only ⑥ sets `httpport`, so `8000` comes from ⑥.
 - Splunk reads the files when it **starts**. After a change: restart (some files can be reloaded instead).
 - **btool** does the same merge on paper and prints the result. `--debug` adds the file each line came from. It reads
   the files on disk, so it shows what Splunk *will* use after a restart.
@@ -64,8 +97,8 @@ warning "empty allowedDomainList".
 6. **Lookup note together:** `notes/splunk/config-files-precedence.md`, then you review it.
 
 ## Think about before we start
-- `etc/system/local/web.conf` exists, and so does `etc/apps/lab_web_ssl/default/web.conf`. Why does our app still
-  decide `enableSplunkWebSSL`?
+- Do the second diagram yourself for `alert_actions.conf`: `system/default` has `[email] allowedDomainList =` (empty),
+  `lab_alert_email/default` has `allowedDomainList = deny_all`. Which number is each file, and what does Splunk use?
 - You change a `.conf` file and `btool` shows the new value at once, but Splunk Web behaves the old way. Why?
 
 ## Read first (official docs)
