@@ -19,7 +19,7 @@ and the note is reviewed. Tick "Exam-ready" after practice questions on that sec
 |---|---|---|---|---|---|---|
 | 1 | Splunk Admin Basics | 5% | 2 | [`install-and-first-start.md`](../../notes/splunk/install-and-first-start.md) (install part, Draft); TODO (phase 2): components, CLI and Web basics | [ ] | [ ] |
 | 2 | License Management | 5% | 2, 3 | TODO (phase 2): `notes/splunk/licensing.md` | [ ] | [ ] |
-| 3 | Splunk Configuration Files | 5% | 2 | TODO (phase 2): `notes/splunk/config-files-precedence.md` | [ ] | [ ] |
+| 3 | Splunk Configuration Files | 5% | 2 | [`config-files-precedence.md`](../../notes/splunk/config-files-precedence.md) (Reviewed) | [x] | [ ] |
 | 4 | Splunk Indexes | 10% | 2 (4) | TODO (phase 2): `notes/splunk/indexes.md` | [ ] | [ ] |
 | 5 | Splunk User Management | 5% | 2 | TODO (phase 2): `notes/splunk/users-roles-auth.md` | [ ] | [ ] |
 | 6 | Splunk Authentication Management | 5% | 2, 3 | TODO (phase 2): `notes/splunk/users-roles-auth.md` | [ ] | [ ] |

@@ -12,3 +12,4 @@ official doc links. Read it before the session.
 | Session | Phase | Topic | Prep |
 |---|---|---|---|
 | 15 | 2 | `$SPLUNK_HOME` layout, config precedence, `btool` | [15-config-precedence](phase-2/15-config-precedence.md) |
+| 16 | 2 | CLI basics, first custom index (`lab_indexes`) | [16-indexes](phase-2/16-indexes.md) |

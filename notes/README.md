@@ -9,7 +9,8 @@ Status: **Draft** (not yet reviewed) · **Reviewed** (Samir confirmed).
 | Topic | File | Blueprint § | Status | Last verified |
 |---|---|---|---|---|
 | Splunk 10.6 install on Rocky 9: RPM scripts, admin seed, first start, systemd | [`splunk/install-and-first-start.md`](splunk/install-and-first-start.md) | 1 | Draft | 2026-11-27 |
-| *(next in Phase 2: config-files-precedence, indexes, licensing, users-roles-auth, forwarders, props-transforms, …)* | | | | |
+| Config files: `$SPLUNK_HOME` layout, precedence (per key, `[default]`, ASCII app order), `btool --debug`, `_configtracker` | [`splunk/config-files-precedence.md`](splunk/config-files-precedence.md) | 3, 1 | Reviewed | 2026-11-29 |
+| *(next in Phase 2: indexes, licensing, users-roles-auth, forwarders, props-transforms, …)* | | | | |
 
 ## Azure (`notes/azure/`)
 | Topic | File | Status | Last verified |

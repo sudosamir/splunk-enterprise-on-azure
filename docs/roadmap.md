@@ -83,9 +83,12 @@ Blueprint section numbers refer to [`exam/splk-1003-blueprint-map.md`](exam/splk
   (2026-11-27, 10.6.2.5, session 13, runbook section 3; Splunk Web on 8000 via firewalld `splunk-web` + NSG,
   ADR-045/046). Reboot-tested 2026-11-28 (session 14): cold start from deallocated and a warm reboot; mount before
   Splunkd both times; clean SIGINT stop in 9 s (also on the previous `lab-stop` deallocate)
-- [ ] Splunk Web / CLI basics; `$SPLUNK_HOME` layout; `splunkd.log`, `_internal`
-- [ ] Config file layering & precedence; apps vs `etc/system/local`; `btool --debug`. Session 14: first `lab_` apps
-  (`lab_web_ssl`, `lab_alert_email`; ADR-047, ADR-048) checked with `btool`, but not yet understood: redo in session 15
+- [ ] Splunk Web / CLI basics; `$SPLUNK_HOME` layout; `splunkd.log`, `_internal`. Session 15: layout, `splunkd.log`
+  and `_internal` done; left: CLI basics (`splunk help`, `status`, `show`, `list`), planned for session 16
+- [x] Config file layering & precedence; apps vs `etc/system/local`; `btool --debug`. Session 14: first `lab_` apps
+  (`lab_web_ssl`, `lab_alert_email`; ADR-047, ADR-048). Session 15 (2026-11-29): precedence and `btool` understood,
+  `default/` vs `local/` experiment, `_configtracker`; note
+  [`config-files-precedence.md`](../notes/splunk/config-files-precedence.md) reviewed
 - [ ] Indexes: create in an app, bucket lifecycle, retention, size limits, `minFreeSpace`
 - [ ] License: Developer license on this instance first; license usage, warnings and violations
 - [ ] Users, roles, capabilities; native authentication (LDAP vs the GOAD AD: here or in Phase 3)
